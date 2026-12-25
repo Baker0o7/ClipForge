@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -82,7 +83,7 @@ fun EditorScreen(vm: EditorViewModel) {
         // Stop at the end of the video, or if the app goes to the background.
         LaunchedEffect(Unit) {
             val lifecycleStillActive = { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
-            while (preview.positionMs < vm.project.durationMs - 80 && lifecycleStillActive()) delay(100)
+            while (preview.video.playbackState != Player.STATE_ENDED && lifecycleStillActive()) delay(100)
             stopRecording()
         }
         AlertDialog(
