@@ -6,6 +6,7 @@ import androidx.media3.common.Effect
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
 import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbAdjustment
 import androidx.media3.effect.RgbFilter
 import androidx.media3.effect.ScaleAndRotateTransformation
@@ -47,3 +48,7 @@ fun Project.colorEffects(): List<Effect> = buildList {
     if (contrast != 0f) add(Contrast(contrast))
     if (saturation != 0f) add(HslAdjustment.Builder().adjustSaturation(saturation).build())
 }
+
+/** How a clip's picture is placed in the output frame. */
+val Clip.layout: Int
+    get() = if (fill) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT

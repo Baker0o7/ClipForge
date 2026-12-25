@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -62,7 +63,7 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPla
     var positionMs by mutableLongStateOf(0L)
     var playing by mutableStateOf(false)
     var project = Project()
-    private var effectsKey: List<Any> = listOf(Filter.NONE, 0f, 0f, 0f, 0, false)
+    private var effectsKey: List<Any> = listOf(Filter.NONE, 0f, 0f, 0f, 0, false, false)
 
     fun toggle() {
         when {
@@ -98,14 +99,14 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPla
         music.volume = if (recording) 0f else project.musicVolume
         val key = listOf(
             project.filter, project.brightness, project.contrast, project.saturation,
-            clip.turns, clip.mirrored,
+            clip.turns, clip.mirrored, clip.fill,
         )
         if (key != effectsKey) {
             effectsKey = key
             val transform = clip.transform()
             // A turned clip is letterboxed here the same way the export does it.
-            val frame = if (transform.isEmpty()) emptyList() else listOf(
-                Presentation.createForWidthAndHeight(720, 1280, Presentation.LAYOUT_SCALE_TO_FIT)
+            val frame = if (transform.isEmpty() && !clip.fill) emptyList() else listOf(
+                Presentation.createForWidthAndHeight(720, 1280, clip.layout)
             )
             video.setVideoEffects(transform + frame + project.colorEffects())
             video.seekTo(video.currentPosition) // redraws the frame while paused
@@ -287,7 +288,9 @@ fun PreviewPane(
                 .filter { preview.positionMs >= it.startMs && preview.positionMs <= it.endMs }
                 .forEach { item ->
                     key(item.id) {
-                        TextSticker(item, width, height, onMoveText, { x, y -> guides = x to y }) { onTapText(item) }
+                        // Shown at rest while paused, so a new text is not invisible while editing.
+                        val pose = if (preview.playing) item.poseAt(preview.positionMs) else Pose()
+                        TextSticker(item, pose, width, height, onMoveText, { x, y -> guides = x to y }) { onTapText(item) }
                     }
                 }
         }
@@ -297,6 +300,7 @@ fun PreviewPane(
 @Composable
 private fun TextSticker(
     item: TextItem,
+    pose: Pose,
     frameWidth: Int,
     frameHeight: Int,
     onMoved: (TextItem) -> Unit,
@@ -317,7 +321,12 @@ private fun TextSticker(
             style = TextStyle(background = if (item.boxed) Color(boxColor(item.color)) else Color.Unspecified),
             lineHeight = size * 1.2f,
             textAlign = TextAlign.Center,
-            modifier = modifier,
+            modifier = modifier.graphicsLayer {
+                alpha = pose.alpha
+                scaleX = pose.scale
+                scaleY = pose.scale
+                translationY = pose.rise * frameHeight
+            },
         )
     }
 }

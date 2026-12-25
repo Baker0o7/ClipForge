@@ -44,12 +44,12 @@ class Drafts(private val context: Context) {
                 JSONObject().put("id", it.id).put("uri", it.uri.toString())
                     .put("sourceMs", it.sourceMs).put("startMs", it.startMs)
                     .put("endMs", it.endMs).put("speed", it.speed.toDouble())
-                    .put("volume", it.volume.toDouble()).put("turns", it.turns).put("mirrored", it.mirrored)
+                    .put("volume", it.volume.toDouble()).put("turns", it.turns).put("mirrored", it.mirrored).put("fill", it.fill)
             }))
             .put("texts", JSONArray(p.texts.map {
                 JSONObject().put("id", it.id).put("text", it.text).put("color", it.color)
                     .put("size", it.size.toDouble()).put("x", it.x.toDouble()).put("y", it.y.toDouble())
-                    .put("startMs", it.startMs).put("endMs", it.endMs).put("boxed", it.boxed)
+                    .put("startMs", it.startMs).put("endMs", it.endMs).put("boxed", it.boxed).put("anim", it.anim.name)
             }))
         val stream = runCatching { file.startWrite() }.getOrNull() ?: return
         try {
@@ -68,7 +68,7 @@ class Drafts(private val context: Context) {
                 Clip(
                     it.getLong("id"), Uri.parse(it.getString("uri")), it.getLong("sourceMs"),
                     it.getLong("startMs"), it.getLong("endMs"), it.getDouble("speed").toFloat(), it.optDouble("volume", 1.0).toFloat(),
-                    it.optInt("turns"), it.optBoolean("mirrored"),
+                    it.optInt("turns"), it.optBoolean("mirrored"), it.optBoolean("fill"),
                 )
             }.filter { readable(it.uri) },
             texts = json.getJSONArray("texts").objects().map {
@@ -76,6 +76,7 @@ class Drafts(private val context: Context) {
                     it.getLong("id"), it.getString("text"), it.getInt("color"),
                     it.getDouble("size").toFloat(), it.getDouble("x").toFloat(),
                     it.getDouble("y").toFloat(), it.getLong("startMs"), it.getLong("endMs"), it.optBoolean("boxed"),
+                    runCatching { TextAnim.valueOf(it.optString("anim")) }.getOrDefault(TextAnim.NONE),
                 )
             },
             filter = Filter.valueOf(json.getString("filter")),

@@ -21,6 +21,8 @@ data class Clip(
     /** Clockwise quarter turns, 0..3. */
     val turns: Int = 0,
     val mirrored: Boolean = false,
+    /** Crop to cover the whole 9:16 frame instead of letterboxing. */
+    val fill: Boolean = false,
 ) {
     /** Length on the output timeline, after speed. */
     val outputMs: Long get() = ((endMs - startMs) / speed).toLong()
@@ -37,6 +39,7 @@ data class TextItem(
     val startMs: Long = 0,
     val endMs: Long = Long.MAX_VALUE,
     val boxed: Boolean = false,
+    val anim: TextAnim = TextAnim.NONE,
 )
 
 /** A picture laid over the video. Position and size work as they do for [TextItem]. */
@@ -90,4 +93,27 @@ fun boxColor(textColor: Int): Int {
     val light = ((textColor shr 16 and 255) * 299 + (textColor shr 8 and 255) * 587 +
         (textColor and 255) * 114) / 1000 > 140
     return if (light) 0xCC000000.toInt() else 0xCCFFFFFF.toInt()
+}
+
+const val ANIM_MS = 350L
+
+enum class TextAnim(val label: String) { NONE("None"), FADE("Fade"), POP("Pop"), RISE("Rise") }
+
+/** How a text looks at one instant. [rise] is how far below its place it is, as a fraction of the frame. */
+data class Pose(val alpha: Float = 1f, val scale: Float = 1f, val rise: Float = 0f)
+
+/** Shared by preview and export so both move the same way. */
+fun TextItem.poseAt(ms: Long): Pose {
+    if (anim == TextAnim.NONE) return Pose()
+    val t = ((ms - startMs).toFloat() / ANIM_MS).coerceIn(0f, 1f)
+    val eased = 1 - (1 - t) * (1 - t)
+    return when (anim) {
+        TextAnim.NONE -> Pose()
+        // Fade also fades out again, when the text has an end time.
+        TextAnim.FADE -> Pose(
+            alpha = if (endMs == Long.MAX_VALUE) t else minOf(t, ((endMs - ms).toFloat() / ANIM_MS).coerceIn(0f, 1f))
+        )
+        TextAnim.POP -> Pose(alpha = t, scale = 0.4f + 0.6f * eased)
+        TextAnim.RISE -> Pose(alpha = t, rise = 0.08f * (1 - eased))
+    }
 }

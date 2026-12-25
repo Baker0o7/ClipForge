@@ -90,6 +90,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun newId() = nextId++
 
+    /** Takes the sound of a video as the music, after checking it has any. */
+    fun setSoundFromVideo(uri: Uri) {
+        val r = MediaMetadataRetriever()
+        val hasSound = try {
+            r.setDataSource(getApplication<Application>(), uri)
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != null
+        } catch (e: Exception) {
+            false
+        } finally {
+            r.release()
+        }
+        if (hasSound) setMusic(uri) else message = "That video has no sound"
+    }
+
     fun setMusic(uri: Uri) {
         drafts.keepAccess(uri)
         edit { it.copy(music = uri, musicStartMs = 0) }

@@ -3,6 +3,7 @@
 package com.baker.clipforge
 
 import android.Manifest
+import androidx.compose.material.icons.rounded.AspectRatio
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.material.icons.rounded.Tune
@@ -89,6 +90,9 @@ fun EditorScreen(vm: EditorViewModel) {
         if (uri != null) vm.addSticker(uri, preview.positionMs)
     }
     fun addSticker() = pickSticker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    val pickSoundVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.setSoundFromVideo(uri)
+    }
     fun addVideos() = pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
 
     fun record() {
@@ -237,6 +241,9 @@ fun EditorScreen(vm: EditorViewModel) {
                         Text("Original sound", Modifier.weight(1f))
                         Switch(!project.originalMuted, { on -> vm.edit { it.copy(originalMuted = !on) } })
                     }
+                    TextButton({
+                        pickSoundVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                    }) { Text("Use the sound from a video") }
                     if (project.music != null) {
                         VolumeSlider("Music", project.musicVolume) { v -> vm.edit { it.copy(musicVolume = v) } }
                         SongStart(project.music, project.musicStartMs) { ms -> vm.edit { it.copy(musicStartMs = ms) } }
@@ -270,6 +277,7 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.Speed, "Speed", panel == Panel.SPEED) { toggle(Panel.SPEED) }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", panel == Panel.CLIP_VOLUME) { toggle(Panel.CLIP_VOLUME) }
                     Tool(Icons.Rounded.RotateRight, "Rotate") { vm.updateSelected { it.copy(turns = (it.turns + 1) % 4) } }
+                    Tool(Icons.Rounded.AspectRatio, "Fill", clip.fill) { vm.updateSelected { it.copy(fill = !it.fill) } }
                     Tool(Icons.Rounded.Flip, "Mirror") { vm.updateSelected { it.copy(mirrored = !it.mirrored) } }
                     Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
                     Tool(Icons.AutoMirrored.Rounded.ArrowBack, "Move left", enabled = project.clips.firstOrNull() != clip) { vm.move(-1) }
@@ -554,6 +562,7 @@ private fun TextDialog(
     var color by remember { mutableIntStateOf(item.color) }
     var size by remember { mutableFloatStateOf(item.size) }
     var boxed by remember { mutableStateOf(item.boxed) }
+    var anim by remember { mutableStateOf(item.anim) }
     val total = durationMs.coerceAtLeast(1).toFloat()
     var range by remember {
         mutableStateOf(item.startMs.toFloat().coerceIn(0f, total)..item.endMs.toFloat().coerceIn(0f, total))
@@ -567,7 +576,7 @@ private fun TextDialog(
                 Spacer(Modifier.weight(1f))
                 Button(
                     {
-                        onSave(item.copy(text = text.trim(), color = color, size = size, boxed = boxed,
+                        onSave(item.copy(text = text.trim(), color = color, size = size, boxed = boxed, anim = anim,
                             startMs = range.start.toLong(), endMs = if (range.endInclusive >= total) Long.MAX_VALUE else range.endInclusive.toLong()))
                     },
                     enabled = text.isNotBlank(),
@@ -587,6 +596,8 @@ private fun TextDialog(
                 Text("Background box", Modifier.weight(1f))
                 Switch(boxed, { boxed = it })
             }
+            Text("Animation")
+            Chips(TextAnim.entries, { it.label }, anim) { anim = it }
             Text("Size")
             Slider(size, { size = it }, valueRange = 0.04f..0.2f)
             Text("Visible ${time(range.start.toLong())} to ${time(range.endInclusive.toLong())}")

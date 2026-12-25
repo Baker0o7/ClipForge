@@ -127,7 +127,7 @@ class Exporter(private val context: Context) {
             val audio = mutableListOf<AudioProcessor>()
             val video = clip.transform().toMutableList()
             video += Presentation.createForWidthAndHeight(
-                p.outWidth, p.outHeight, Presentation.LAYOUT_SCALE_TO_FIT
+                p.outWidth, p.outHeight, clip.layout
             )
             if (clip.volume != 1f) audio += gain(clip.volume)
             video += p.colorEffects()
@@ -234,18 +234,21 @@ class Exporter(private val context: Context) {
         span.setSpan(AbsoluteSizeSpan((item.size * frameWidth).toInt()), 0, span.length, flags)
         if (item.boxed) span.setSpan(BackgroundColorSpan(boxColor(item.color)), 0, span.length, flags)
 
-        fun settings(alpha: Float) = StaticOverlaySettings.Builder()
-            .setBackgroundFrameAnchor(item.x * 2 - 1, 1 - item.y * 2)
-            .setAlphaScale(alpha)
+        fun settings(pose: Pose) = StaticOverlaySettings.Builder()
+            .setBackgroundFrameAnchor(item.x * 2 - 1, 1 - (item.y + pose.rise) * 2)
+            .setScale(pose.scale, pose.scale)
+            .setAlphaScale(pose.alpha)
             .build()
-        val shown = settings(1f)
-        val hidden = settings(0f)
+        val still = settings(Pose())
+        val hidden = settings(Pose(alpha = 0f))
 
         return object : TextOverlay() {
             override fun getText(presentationTimeUs: Long) = span
             override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
                 val ms = presentationTimeUs / 1000
-                return if (ms >= item.startMs && ms <= item.endMs) shown else hidden
+                if (ms < item.startMs || ms > item.endMs) return hidden
+                val pose = item.poseAt(ms)
+                return if (pose == Pose()) still else settings(pose)
             }
         }
     }
