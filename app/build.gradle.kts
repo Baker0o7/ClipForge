@@ -11,8 +11,18 @@ android {
         applicationId = "com.baker.clipforge"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
         versionName = "0.1.0"
+    }
+    // Set by CI when the signing secrets exist.
+    System.getenv("KEYSTORE_FILE")?.let { path ->
+        val key = signingConfigs.create("release") {
+            storeFile = file(path)
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = "clipforge"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
+        buildTypes { getByName("release") { signingConfig = key } }
     }
     buildFeatures { compose = true }
     compileOptions {

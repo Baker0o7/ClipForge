@@ -7,7 +7,8 @@ Multi-clip import, split, trim, reorder, delete, undo, speed 0.5x-3x, filters, t
 text/emoji, looping music with volume, mute original sound, one autosaved draft, 720x1280 MP4 export to Movies/ClipForge.
 
 ## Build
-Push to GitHub; the "Build APK" workflow uploads `clipforge-debug-apk`.
+Push to GitHub; the "Build APK" workflow uploads `clipforge-release-apk` when the `KEYSTORE_BASE64`
+and `KEYSTORE_PASSWORD` repository secrets are set, otherwise `clipforge-debug-apk`.
 Or open the folder in Android Studio.
 
 ## Not included yet
