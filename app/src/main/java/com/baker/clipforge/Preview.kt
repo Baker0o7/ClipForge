@@ -9,6 +9,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +25,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -237,11 +243,15 @@ fun PreviewPane(
                     )
                 }
             }
+            var guides by remember { mutableStateOf(false to false) }
+            val guideColor = Color(0xFFFFD60A)
+            if (guides.first) Box(Modifier.align(Alignment.Center).width(1.dp).fillMaxHeight().background(guideColor))
+            if (guides.second) Box(Modifier.align(Alignment.Center).height(1.dp).fillMaxWidth().background(guideColor))
             project.texts
                 .filter { preview.positionMs >= it.startMs && preview.positionMs <= it.endMs }
                 .forEach { item ->
                     key(item.id) {
-                        TextSticker(item, width, height, onMoveText) { onTapText(item) }
+                        TextSticker(item, width, height, onMoveText, { x, y -> guides = x to y }) { onTapText(item) }
                     }
                 }
         }
@@ -254,11 +264,14 @@ private fun TextSticker(
     frameWidth: Int,
     frameHeight: Int,
     onMoved: (TextItem) -> Unit,
+    onSnap: (Boolean, Boolean) -> Unit,
     onTap: () -> Unit,
 ) {
     var x by remember(item.x) { mutableFloatStateOf(item.x) }
     var y by remember(item.y) { mutableFloatStateOf(item.y) }
     val current by rememberUpdatedState(item)
+    val currentSnap by rememberUpdatedState(onSnap)
+    val haptics = LocalHapticFeedback.current
     val currentTap by rememberUpdatedState(onTap)
     val currentMoved by rememberUpdatedState(onMoved)
     val size = with(LocalDensity.current) { (item.size * frameWidth).toSp() }
@@ -282,10 +295,30 @@ private fun TextSticker(
             }
             .pointerInput(item.id) { detectTapGestures { currentTap() } }
             .pointerInput(item.id, frameWidth, frameHeight) {
-                detectDragGestures(onDragEnd = { currentMoved(current.copy(x = x, y = y)) }) { change, drag ->
+                // Where the finger is, before snapping, so text can be pulled off a guide again.
+                var rawX = 0f
+                var rawY = 0f
+                var snapped = false to false
+                fun finish() {
+                    currentSnap(false, false)
+                    currentMoved(current.copy(x = x, y = y))
+                }
+                detectDragGestures(
+                    onDragStart = { rawX = x; rawY = y; snapped = false to false },
+                    onDragEnd = { finish() },
+                    onDragCancel = { finish() },
+                ) { change, drag ->
                     change.consume()
-                    x = (x + drag.x / frameWidth).coerceIn(0f, 1f)
-                    y = (y + drag.y / frameHeight).coerceIn(0f, 1f)
+                    rawX = (rawX + drag.x / frameWidth).coerceIn(0f, 1f)
+                    rawY = (rawY + drag.y / frameHeight).coerceIn(0f, 1f)
+                    val now = (abs(rawX - 0.5f) < 0.025f) to (abs(rawY - 0.5f) < 0.015f)
+                    if ((now.first && !snapped.first) || (now.second && !snapped.second)) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    snapped = now
+                    currentSnap(now.first, now.second)
+                    x = if (now.first) 0.5f else rawX
+                    y = if (now.second) 0.5f else rawY
                 }
             },
     )

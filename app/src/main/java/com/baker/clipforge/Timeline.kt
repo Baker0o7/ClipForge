@@ -7,6 +7,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -16,11 +18,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -33,10 +37,13 @@ import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-private const val DP_PER_SECOND = 56f
+private const val DEFAULT_ZOOM = 56f // dp per second
 private val FRAME = 56.dp
 
-private fun widthOf(ms: Long): Dp = (ms * DP_PER_SECOND / 1000f).dp
+private val LocalZoom = compositionLocalOf { DEFAULT_ZOOM }
+
+@Composable
+private fun widthOf(ms: Long): Dp = (ms * LocalZoom.current / 1000f).dp
 
 /** The clips scroll under a fixed playhead in the middle of the screen. */
 @Composable
@@ -48,7 +55,8 @@ fun Timeline(
     onText: (TextItem) -> Unit,
 ) {
     val scroll = rememberScrollState()
-    val pxPerMs = with(LocalDensity.current) { DP_PER_SECOND.dp.toPx() } / 1000f
+    var zoom by rememberSaveable { mutableFloatStateOf(DEFAULT_ZOOM) }
+    val pxPerMs = with(LocalDensity.current) { zoom.dp.toPx() } / 1000f
     val dragged by scroll.interactionSource.collectIsDraggedAsState()
     var scrubbing by remember { mutableStateOf(false) }
 
@@ -60,15 +68,29 @@ fun Timeline(
             scrubbing = false
         }
     }
-    LaunchedEffect(scrubbing) {
+    LaunchedEffect(scrubbing, pxPerMs) {
         if (scrubbing) snapshotFlow { scroll.value }.collect { preview.seek((it / pxPerMs).toLong()) }
     }
     // maxValue changes once a new clip has been measured, so it is a key too.
-    LaunchedEffect(preview.positionMs, scrubbing, scroll.maxValue) {
+    LaunchedEffect(preview.positionMs, scrubbing, scroll.maxValue, pxPerMs) {
         if (!scrubbing) scroll.scrollTo((preview.positionMs * pxPerMs).roundToInt())
     }
 
-    BoxWithConstraints(Modifier.fillMaxWidth().height(112.dp)) {
+    CompositionLocalProvider(LocalZoom provides zoom) {
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().height(130.dp).pointerInput(Unit) {
+            // Two fingers zoom. Watched on the way down so the scroll does not claim them.
+            awaitEachGesture {
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.changes.count { it.pressed } > 1) {
+                        zoom = (zoom * event.calculateZoom()).coerceIn(12f, 160f)
+                        event.changes.forEach { it.consume() }
+                    }
+                } while (event.changes.any { it.pressed })
+            }
+        }
+    ) {
         val half = maxWidth / 2
         Row(Modifier.horizontalScroll(scroll)) {
             Spacer(Modifier.width(half))
@@ -76,6 +98,7 @@ fun Timeline(
                 Modifier.width(widthOf(project.durationMs))
                     .pointerInput(Unit) { detectTapGestures { onSelect(null) } }
             ) {
+                Ruler(project.durationMs)
                 Row(Modifier.height(FRAME)) {
                     project.clips.forEach { clip ->
                         key(clip.id) {
@@ -97,6 +120,23 @@ fun Timeline(
             Spacer(Modifier.width(half))
         }
         Box(Modifier.align(Alignment.Center).width(2.dp).fillMaxHeight().background(Color.White))
+    }
+    }
+}
+
+/** Time marks, spaced so the labels never collide at the current zoom. */
+@Composable
+private fun Ruler(durationMs: Long) {
+    val zoom = LocalZoom.current
+    val step = listOf(1, 2, 5, 10, 30, 60).firstOrNull { it * zoom >= 56f } ?: 120
+    Box(Modifier.width(widthOf(durationMs)).height(18.dp)) {
+        for (second in 0..(durationMs / 1000).toInt() step step) {
+            Text(
+                "%d:%02d".format(second / 60, second % 60),
+                Modifier.offset(x = widthOf(second * 1000L)).wrapContentWidth(unbounded = true),
+                style = MaterialTheme.typography.labelSmall, color = Color.Gray, maxLines = 1,
+            )
+        }
     }
 }
 

@@ -32,6 +32,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     var redoCount by mutableIntStateOf(0)
         private set
     var exported by mutableStateOf<Uri?>(null)
+    var importing by mutableStateOf(false)
+        private set
 
     private var nextId = 1L
     private val exporter = Exporter(app)
@@ -100,11 +102,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addClips(uris: List<Uri>) = viewModelScope.launch {
+        importing = true
         uris.forEach(drafts::keepAccess)
         val found = withContext(Dispatchers.IO) { uris.mapNotNull { u -> durationOf(u)?.let { u to it } } }
         if (found.size < uris.size) message = "Some files could not be read"
         val clips = found.map { (uri, ms) -> Clip(newId(), uri, ms) }
         edit { it.copy(clips = it.clips + clips) }
+        importing = false
     }
 
     private fun durationOf(uri: Uri): Long? {

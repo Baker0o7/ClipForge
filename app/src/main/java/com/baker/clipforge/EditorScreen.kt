@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -49,6 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -120,6 +123,14 @@ fun EditorScreen(vm: EditorViewModel) {
     }
 
     var confirmNew by remember { mutableStateOf(false) }
+    var choosingExport by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    fun split() {
+        preview.video.pause()
+        val before = project.clips.size
+        vm.split(preview.positionMs)
+        if (vm.project.clips.size > before) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
     val clip = vm.selected
     if (clip == null && panel in listOf(Panel.TRIM, Panel.SPEED, Panel.CLIP_VOLUME)) panel = Panel.NONE
     BackHandler(panel != Panel.NONE || clip != null) {
@@ -148,8 +159,7 @@ fun EditorScreen(vm: EditorViewModel) {
             IconButton({ vm.undo() }, enabled = vm.undoCount > 0) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
             IconButton({ vm.redo() }, enabled = vm.redoCount > 0) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
             Spacer(Modifier.weight(1f))
-            TextButton({ vm.edit { it.copy(hd = !it.hd) } }) { Text(if (project.hd) "1080p" else "720p") }
-            Button({ preview.video.pause(); vm.export() }, Modifier.padding(end = 8.dp)) { Text("Export") }
+            Button({ preview.video.pause(); choosingExport = true }, Modifier.padding(end = 8.dp)) { Text("Export") }
         }
 
         PreviewPane(
@@ -222,7 +232,7 @@ fun EditorScreen(vm: EditorViewModel) {
         key(clip != null) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                 if (clip == null) {
-                    Tool(Icons.Rounded.ContentCut, "Split") { preview.video.pause(); vm.split(preview.positionMs) }
+                    Tool(Icons.Rounded.ContentCut, "Split") { split() }
                     Tool(Icons.Rounded.TextFields, "Text") { newText() }
                     Tool(Icons.Rounded.MusicNote, "Music") { pickMusic.launch(arrayOf("audio/*")) }
                     Tool(Icons.Rounded.Mic, "Voiceover") { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
@@ -231,15 +241,15 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.Gradient, "Fades", project.fades) { vm.edit { it.copy(fades = !it.fades) } }
                 } else {
                     Tool(Icons.Rounded.KeyboardArrowDown, "Done") { vm.selectedId = null }
-                    Tool(Icons.Rounded.ContentCut, "Split") { preview.video.pause(); vm.split(preview.positionMs) }
+                    Tool(Icons.Rounded.ContentCut, "Split") { split() }
                     Tool(Icons.Rounded.Crop, "Trim", panel == Panel.TRIM) { toggle(Panel.TRIM) }
                     Tool(Icons.Rounded.Speed, "Speed", panel == Panel.SPEED) { toggle(Panel.SPEED) }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", panel == Panel.CLIP_VOLUME) { toggle(Panel.CLIP_VOLUME) }
                     Tool(Icons.Rounded.RotateRight, "Rotate") { vm.updateSelected { it.copy(turns = (it.turns + 1) % 4) } }
                     Tool(Icons.Rounded.Flip, "Mirror") { vm.updateSelected { it.copy(mirrored = !it.mirrored) } }
                     Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
-                    Tool(Icons.AutoMirrored.Rounded.ArrowBack, "Move left") { vm.move(-1) }
-                    Tool(Icons.AutoMirrored.Rounded.ArrowForward, "Move right") { vm.move(1) }
+                    Tool(Icons.AutoMirrored.Rounded.ArrowBack, "Move left", enabled = project.clips.firstOrNull() != clip) { vm.move(-1) }
+                    Tool(Icons.AutoMirrored.Rounded.ArrowForward, "Move right", enabled = project.clips.lastOrNull() != clip) { vm.move(1) }
                     Tool(Icons.Rounded.Delete, "Delete") { vm.deleteSelected() }
                 }
             }
@@ -255,6 +265,31 @@ fun EditorScreen(vm: EditorViewModel) {
                 TextButton({ confirmNew = false; preview.video.pause(); vm.newProject() }) { Text("Start new") }
             },
             dismissButton = { TextButton({ confirmNew = false }) { Text("Keep editing") } },
+        )
+    }
+
+    if (choosingExport) ModalBottomSheet({ choosingExport = false }) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+            Text("Export video", style = MaterialTheme.typography.titleLarge)
+            Text("${time(project.durationMs)} · MP4 · 9:16", color = Color.Gray)
+            Row(Modifier.padding(vertical = 12.dp)) {
+                listOf(false to "720p · smaller file", true to "1080p · sharper").forEach { (hd, label) ->
+                    FilterChip(
+                        project.hd == hd, { vm.edit { it.copy(hd = hd) } }, { Text(label) },
+                        Modifier.padding(end = 8.dp),
+                    )
+                }
+            }
+            Button({ choosingExport = false; vm.export() }, Modifier.fillMaxWidth()) { Text("Save to gallery") }
+        }
+    }
+
+    if (vm.importing) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Adding clips") },
+            text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
+            confirmButton = {},
         )
     }
 
@@ -369,10 +404,20 @@ private fun VolumeSlider(label: String, value: Float, onSet: (Float) -> Unit) {
 }
 
 @Composable
-private fun Tool(icon: ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
-    val tint = if (active) MaterialTheme.colorScheme.primary else Color.White
+private fun Tool(
+    icon: ImageVector,
+    label: String,
+    active: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val tint = when {
+        !enabled -> Color.DarkGray
+        active -> MaterialTheme.colorScheme.primary
+        else -> Color.White
+    }
     Column(
-        Modifier.clickable(onClick = onClick).widthIn(min = 72.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+        Modifier.clickable(enabled = enabled, onClick = onClick).widthIn(min = 72.dp).padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, null, tint = tint)
@@ -407,45 +452,37 @@ private fun TextDialog(
     }
     val colors = listOf(0xFFFFFFFF, 0xFF000000, 0xFFFFD60A, 0xFFFF453A, 0xFF30D158, 0xFF0A84FF).map { it.toInt() }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Text or emoji sticker") },
-        text = {
-            Column {
-                OutlinedTextField(text, { text = it })
-                Row(Modifier.padding(vertical = 8.dp)) {
-                    colors.forEach {
-                        Box(
-                            Modifier.padding(end = 8.dp).size(32.dp).clip(CircleShape).background(Color(it))
-                                .border(3.dp, if (it == color) MaterialTheme.colorScheme.primary else Color.Gray, CircleShape)
-                                .clickable { color = it }
-                        )
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Background box", Modifier.weight(1f))
-                    Switch(boxed, { boxed = it })
-                }
-                Text("Size")
-                Slider(size, { size = it }, valueRange = 0.04f..0.2f)
-                Text("Visible ${time(range.start.toLong())} to ${time(range.endInclusive.toLong())}")
-                RangeSlider(range, { range = it }, valueRange = 0f..total)
-            }
-        },
-        confirmButton = {
-            TextButton(
-                {
-                    onSave(item.copy(text = text.trim(), color = color, size = size, boxed = boxed,
-                        startMs = range.start.toLong(), endMs = if (range.endInclusive >= total) Long.MAX_VALUE else range.endInclusive.toLong()))
-                },
-                enabled = text.isNotBlank(),
-            ) { Text("Done") }
-        },
-        dismissButton = {
-            Row {
+    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (item.text.isNotEmpty()) TextButton(onDelete) { Text("Delete") }
-                TextButton(onDismiss) { Text("Cancel") }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    {
+                        onSave(item.copy(text = text.trim(), color = color, size = size, boxed = boxed,
+                            startMs = range.start.toLong(), endMs = if (range.endInclusive >= total) Long.MAX_VALUE else range.endInclusive.toLong()))
+                    },
+                    enabled = text.isNotBlank(),
+                ) { Text("Done") }
             }
-        },
-    )
+            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("Type text or emoji") })
+            Row(Modifier.padding(vertical = 8.dp)) {
+                colors.forEach {
+                    Box(
+                        Modifier.padding(end = 8.dp).size(32.dp).clip(CircleShape).background(Color(it))
+                            .border(3.dp, if (it == color) MaterialTheme.colorScheme.primary else Color.Gray, CircleShape)
+                            .clickable { color = it }
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Background box", Modifier.weight(1f))
+                Switch(boxed, { boxed = it })
+            }
+            Text("Size")
+            Slider(size, { size = it }, valueRange = 0.04f..0.2f)
+            Text("Visible ${time(range.start.toLong())} to ${time(range.endInclusive.toLong())}")
+            RangeSlider(range, { range = it }, valueRange = 0f..total)
+        }
+    }
 }
