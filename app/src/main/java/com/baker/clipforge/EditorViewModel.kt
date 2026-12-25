@@ -1,0 +1,166 @@
+package com.baker.clipforge
+
+import android.app.Application
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class EditorViewModel(app: Application) : AndroidViewModel(app) {
+    var project by mutableStateOf(Project())
+        private set
+    var selectedId by mutableStateOf<Long?>(null)
+    var message by mutableStateOf<String?>(null)
+    var exporting by mutableStateOf(false)
+        private set
+    var progress by mutableIntStateOf(0)
+        private set
+
+    private val history = ArrayDeque<Project>()
+    var undoCount by mutableIntStateOf(0)
+        private set
+
+    private var nextId = 1L
+    private val exporter = Exporter(app)
+    private var poll: Job? = null
+
+    private val drafts = Drafts(app)
+
+    init {
+        drafts.load()?.let { saved ->
+            project = saved
+            selectedId = saved.clips.firstOrNull()?.id
+            nextId = (saved.clips.map { it.id } + saved.texts.map { it.id }).maxOrNull()?.plus(1) ?: 1L
+        }
+    }
+
+    val selected: Clip? get() = project.clips.find { it.id == selectedId }
+
+    fun edit(change: (Project) -> Project) {
+        val next = change(project)
+        if (next == project) return
+        history.addLast(project)
+        if (history.size > 30) history.removeFirst()
+        undoCount = history.size
+        project = next
+        drafts.save(next)
+    }
+
+    fun undo() {
+        project = history.removeLastOrNull() ?: return
+        undoCount = history.size
+        drafts.save(project)
+    }
+
+    fun newId() = nextId++
+
+    fun setMusic(uri: Uri) {
+        drafts.keepAccess(uri)
+        edit { it.copy(music = uri) }
+    }
+
+    /** Clears the timeline. Undo brings it back. */
+    fun newProject() {
+        edit { Project() }
+        selectedId = null
+    }
+
+    fun addClips(uris: List<Uri>) = viewModelScope.launch {
+        uris.forEach(drafts::keepAccess)
+        val found = withContext(Dispatchers.IO) { uris.mapNotNull { u -> durationOf(u)?.let { u to it } } }
+        if (found.size < uris.size) message = "Some files could not be read"
+        val clips = found.map { (uri, ms) -> Clip(newId(), uri, ms) }
+        edit { it.copy(clips = it.clips + clips) }
+        if (selectedId == null) selectedId = clips.firstOrNull()?.id
+    }
+
+    private fun durationOf(uri: Uri): Long? {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(getApplication<Application>(), uri)
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong()
+                ?.takeIf { it >= MIN_CLIP_MS }
+        } catch (e: Exception) {
+            null
+        } finally {
+            r.release()
+        }
+    }
+
+    fun updateSelected(change: (Clip) -> Clip) = edit { p ->
+        p.copy(clips = p.clips.map { if (it.id == selectedId) change(it) else it })
+    }
+
+    /** Splits whichever clip is under the playhead. */
+    fun split(atMs: Long) {
+        var offset = 0L
+        for ((i, c) in project.clips.withIndex()) {
+            if (atMs < offset + c.outputMs) {
+                val cut = c.startMs + ((atMs - offset) * c.speed).toLong()
+                if (cut - c.startMs < MIN_CLIP_MS || c.endMs - cut < MIN_CLIP_MS) break
+                val second = c.copy(id = newId(), startMs = cut)
+                edit { p ->
+                    p.copy(clips = p.clips.toMutableList().apply {
+                        set(i, c.copy(endMs = cut))
+                        add(i + 1, second)
+                    })
+                }
+                selectedId = second.id
+                return
+            }
+            offset += c.outputMs
+        }
+        message = "Move the playhead further from the clip edge"
+    }
+
+    fun deleteSelected() {
+        edit { p -> p.copy(clips = p.clips.filterNot { it.id == selectedId }) }
+        selectedId = project.clips.firstOrNull()?.id
+    }
+
+    fun move(by: Int) = edit { p ->
+        val from = p.clips.indexOfFirst { it.id == selectedId }
+        val to = from + by
+        if (from < 0 || to !in p.clips.indices) p
+        else p.copy(clips = p.clips.toMutableList().apply { add(to, removeAt(from)) })
+    }
+
+    fun export() {
+        if (exporting || project.clips.isEmpty()) return
+        exporting = true
+        progress = 0
+        exporter.start(
+            project,
+            onDone = { finish("Saved to Movies/ClipForge") },
+            onFailed = { finish("Export failed. $it") },
+        )
+        poll = viewModelScope.launch {
+            while (exporting) {
+                progress = exporter.progress()
+                delay(300)
+            }
+        }
+    }
+
+    fun cancelExport() {
+        exporter.cancel()
+        finish("Export cancelled")
+    }
+
+    private fun finish(text: String) {
+        exporting = false
+        poll?.cancel()
+        message = text
+    }
+
+    override fun onCleared() = exporter.cancel()
+}

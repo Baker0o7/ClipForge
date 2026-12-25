@@ -1,0 +1,76 @@
+package com.baker.clipforge
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.util.AtomicFile
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** One autosaved draft, kept in app storage. Media stays where it is; only its URI is stored. */
+class Drafts(private val context: Context) {
+    private val file = AtomicFile(File(context.filesDir, "draft.json"))
+
+    /** Without this, access to a picked file is lost when the app process dies. */
+    fun keepAccess(uri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    fun save(p: Project) {
+        val json = JSONObject()
+            .put("filter", p.filter.name)
+            .put("music", p.music?.toString())
+            .put("originalMuted", p.originalMuted)
+            .put("musicVolume", p.musicVolume.toDouble())
+            .put("clips", JSONArray(p.clips.map {
+                JSONObject().put("id", it.id).put("uri", it.uri.toString())
+                    .put("sourceMs", it.sourceMs).put("startMs", it.startMs)
+                    .put("endMs", it.endMs).put("speed", it.speed.toDouble())
+            }))
+            .put("texts", JSONArray(p.texts.map {
+                JSONObject().put("id", it.id).put("text", it.text).put("color", it.color)
+                    .put("size", it.size.toDouble()).put("x", it.x.toDouble()).put("y", it.y.toDouble())
+                    .put("startMs", it.startMs).put("endMs", it.endMs)
+            }))
+        val stream = runCatching { file.startWrite() }.getOrNull() ?: return
+        try {
+            stream.write(json.toString().toByteArray())
+            file.finishWrite(stream)
+        } catch (e: Exception) {
+            file.failWrite(stream)
+        }
+    }
+
+    /** Returns null if there is no usable draft. Media that has since been deleted is dropped. */
+    fun load(): Project? = runCatching {
+        val json = JSONObject(String(file.readFully()))
+        Project(
+            clips = json.getJSONArray("clips").objects().map {
+                Clip(
+                    it.getLong("id"), Uri.parse(it.getString("uri")), it.getLong("sourceMs"),
+                    it.getLong("startMs"), it.getLong("endMs"), it.getDouble("speed").toFloat(),
+                )
+            }.filter { readable(it.uri) },
+            texts = json.getJSONArray("texts").objects().map {
+                TextItem(
+                    it.getLong("id"), it.getString("text"), it.getInt("color"),
+                    it.getDouble("size").toFloat(), it.getDouble("x").toFloat(),
+                    it.getDouble("y").toFloat(), it.getLong("startMs"), it.getLong("endMs"),
+                )
+            },
+            filter = Filter.valueOf(json.getString("filter")),
+            music = if (json.has("music")) Uri.parse(json.getString("music")).takeIf(::readable) else null,
+            originalMuted = json.getBoolean("originalMuted"),
+            musicVolume = json.getDouble("musicVolume").toFloat(),
+        )
+    }.getOrNull()
+
+    private fun readable(uri: Uri): Boolean = runCatching {
+        context.contentResolver.openAssetFileDescriptor(uri, "r")!!.close()
+    }.isSuccess
+
+    private fun JSONArray.objects() = (0 until length()).map(::getJSONObject)
+}

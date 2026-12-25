@@ -1,0 +1,192 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package com.baker.clipforge
+
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.ForegroundColorSpan
+import androidx.media3.common.Effect
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.OverlaySettings
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.ChannelMixingAudioProcessor
+import androidx.media3.common.audio.ChannelMixingMatrix
+import androidx.media3.common.audio.SonicAudioProcessor
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.Presentation
+import androidx.media3.effect.SpeedChangeEffect
+import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.effect.TextOverlay
+import androidx.media3.effect.TextureOverlay
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
+import androidx.media3.transformer.Transformer
+import java.io.File
+import kotlin.concurrent.thread
+
+fun clippedItem(clip: Clip): MediaItem = MediaItem.Builder()
+    .setUri(clip.uri)
+    .setClippingConfiguration(
+        MediaItem.ClippingConfiguration.Builder()
+            .setStartPositionMs(clip.startMs)
+            .setEndPositionMs(clip.endMs)
+            .build()
+    )
+    .build()
+
+/** Must be used from the main thread. */
+class Exporter(private val context: Context) {
+    private var transformer: Transformer? = null
+    private var output: File? = null
+
+    fun start(project: Project, onDone: (Uri) -> Unit, onFailed: (String) -> Unit) {
+        val file = File(context.cacheDir, "export_${System.currentTimeMillis()}.mp4")
+        output = file
+        val t = Transformer.Builder(context)
+            .setVideoMimeType(MimeTypes.VIDEO_H264)
+            .setAudioMimeType(MimeTypes.AUDIO_AAC)
+            .addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    transformer = null
+                    // Copying a large video would freeze the UI, so do it off the main thread.
+                    thread {
+                        val result = runCatching { saveToGallery(file) }
+                        file.delete()
+                        context.mainExecutor.execute {
+                            result.fold(onDone) { onFailed(it.message ?: "Could not save video") }
+                        }
+                    }
+                }
+
+                override fun onError(
+                    composition: Composition,
+                    exportResult: ExportResult,
+                    exportException: ExportException,
+                ) {
+                    transformer = null
+                    file.delete()
+                    onFailed("${exportException.errorCodeName}: ${exportException.message}")
+                }
+            })
+            .build()
+        transformer = t
+        runCatching { t.start(compose(project), file.absolutePath) }
+            .onFailure {
+                transformer = null
+                onFailed(it.message ?: "Export failed to start")
+            }
+    }
+
+    fun progress(): Int {
+        val holder = ProgressHolder()
+        val state = transformer?.getProgress(holder) ?: return 100
+        return if (state == Transformer.PROGRESS_STATE_AVAILABLE) holder.progress else 0
+    }
+
+    fun cancel() {
+        transformer?.cancel()
+        transformer = null
+        output?.delete()
+    }
+
+    private fun compose(p: Project): Composition {
+        val videoItems = p.clips.map { clip ->
+            val audio = mutableListOf<AudioProcessor>()
+            val video = mutableListOf<Effect>(
+                Presentation.createForWidthAndHeight(
+                    OUT_WIDTH, OUT_HEIGHT, Presentation.LAYOUT_SCALE_TO_FIT
+                )
+            )
+            video += p.filter.effects()
+            if (clip.speed != 1f) {
+                audio += SonicAudioProcessor().apply { setSpeed(clip.speed) }
+                video += SpeedChangeEffect(clip.speed)
+            }
+            EditedMediaItem.Builder(clippedItem(clip))
+                .setRemoveAudio(p.originalMuted)
+                .setEffects(Effects(audio, video))
+                .build()
+        }
+        val videoTrack = EditedMediaItemSequence.Builder(videoItems)
+        // Lets clips with and without sound sit in the same timeline.
+        if (!p.originalMuted) videoTrack.experimentalSetForceAudioTrack(true)
+
+        val tracks = mutableListOf(videoTrack.build())
+        p.music?.let { uri ->
+            val mixer = ChannelMixingAudioProcessor()
+            for (channels in 1..2) {
+                mixer.putChannelMixingMatrix(
+                    ChannelMixingMatrix.createForConstantGain(channels, channels)
+                        .scaleBy(p.musicVolume)
+                )
+            }
+            val song = EditedMediaItem.Builder(MediaItem.fromUri(uri))
+                .setRemoveVideo(true)
+                .setEffects(Effects(listOf<AudioProcessor>(mixer), emptyList()))
+                .build()
+            tracks += EditedMediaItemSequence.Builder(song).setIsLooping(true).build()
+        }
+
+        val builder = Composition.Builder(tracks)
+            .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+        if (p.texts.isNotEmpty()) {
+            val overlays: List<TextureOverlay> = p.texts.map(::overlay)
+            builder.setEffects(Effects(emptyList(), listOf<Effect>(OverlayEffect(overlays))))
+        }
+        return builder.build()
+    }
+
+    private fun overlay(item: TextItem): TextOverlay {
+        val span = SpannableString(item.text)
+        val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        span.setSpan(ForegroundColorSpan(item.color), 0, span.length, flags)
+        span.setSpan(AbsoluteSizeSpan((item.size * OUT_WIDTH).toInt()), 0, span.length, flags)
+
+        fun settings(alpha: Float) = StaticOverlaySettings.Builder()
+            .setBackgroundFrameAnchor(item.x * 2 - 1, 1 - item.y * 2)
+            .setAlphaScale(alpha)
+            .build()
+        val shown = settings(1f)
+        val hidden = settings(0f)
+
+        return object : TextOverlay() {
+            override fun getText(presentationTimeUs: Long) = span
+            override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
+                val ms = presentationTimeUs / 1000
+                return if (ms >= item.startMs && ms <= item.endMs) shown else hidden
+            }
+        }
+    }
+
+    private fun saveToGallery(file: File): Uri {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, "ClipForge_${System.currentTimeMillis()}.mp4")
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ClipForge")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("Could not create gallery entry")
+        try {
+            resolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+        resolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+        return uri
+    }
+}
