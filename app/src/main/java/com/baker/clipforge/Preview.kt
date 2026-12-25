@@ -2,6 +2,7 @@
 
 package com.baker.clipforge
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -29,11 +30,14 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
+import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Plays the clip list plus the looping music track, on one output timeline. */
-class PreviewState(val video: ExoPlayer, val music: ExoPlayer) {
+class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPlayer) {
+    private var voiceId: Long? = null
+    var recording = false
     var positionMs by mutableLongStateOf(0L)
     var playing by mutableStateOf(false)
     var project = Project()
@@ -61,6 +65,7 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer) {
         }
         positionMs = target
         syncMusic(force = true)
+        syncVoice(force = true)
     }
 
     fun applySpeed() {
@@ -72,6 +77,25 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer) {
         val c = project.clips.getOrNull(i) ?: return
         positionMs = project.offsetOf(i) + (video.currentPosition / c.speed).toLong()
         syncMusic(force = false)
+        syncVoice(force = false)
+    }
+
+    fun syncVoice(force: Boolean) {
+        val take = project.voices.find { positionMs >= it.startMs && positionMs < it.endMs }
+        if (take == null || recording) {
+            voice.pause()
+            voiceId = null
+            return
+        }
+        if (take.id != voiceId) {
+            voiceId = take.id
+            voice.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(take.path))))
+            voice.prepare()
+            voice.seekTo(positionMs - take.startMs)
+        } else if (force || abs(voice.currentPosition - (positionMs - take.startMs)) > 300) {
+            voice.seekTo(positionMs - take.startMs)
+        }
+        voice.playWhenReady = video.isPlaying
     }
 
     private fun syncMusic(force: Boolean) {
@@ -88,7 +112,11 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer) {
 fun rememberPreview(project: Project): PreviewState {
     val context = LocalContext.current
     val state = remember {
-        PreviewState(ExoPlayer.Builder(context).build(), ExoPlayer.Builder(context).build()).apply {
+        PreviewState(
+            ExoPlayer.Builder(context).build(),
+            ExoPlayer.Builder(context).build(),
+            ExoPlayer.Builder(context).build(),
+        ).apply {
             // Has to be called before prepare() so filters can change during playback.
             video.setVideoEffects(emptyList())
         }
@@ -101,6 +129,7 @@ fun rememberPreview(project: Project): PreviewState {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 state.playing = isPlaying
                 state.music.playWhenReady = isPlaying
+                state.voice.playWhenReady = isPlaying
             }
         }
         val observer = LifecycleEventObserver { _, event ->
@@ -112,6 +141,7 @@ fun rememberPreview(project: Project): PreviewState {
             owner.lifecycle.removeObserver(observer)
             state.video.release()
             state.music.release()
+            state.voice.release()
         }
     }
 
@@ -142,6 +172,7 @@ fun rememberPreview(project: Project): PreviewState {
         state.video.volume = if (project.originalMuted) 0f else 1f
         state.music.volume = project.musicVolume
     }
+    LaunchedEffect(project.voices) { state.syncVoice(force = true) }
     LaunchedEffect(state.playing) {
         while (state.playing) {
             state.tick()
@@ -167,6 +198,10 @@ fun PreviewPane(
                 factory = { PlayerView(it).apply { useController = false; player = preview.video } },
                 modifier = Modifier.fillMaxSize(),
             )
+            val dim = 1f - project.brightnessAt(preview.positionMs)
+            if (project.fades && preview.playing && dim > 0f) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
+            }
             project.texts
                 .filter { preview.positionMs >= it.startMs && preview.positionMs <= it.endMs }
                 .forEach { item ->

@@ -25,6 +25,11 @@ class Drafts(private val context: Context) {
             .put("music", p.music?.toString())
             .put("originalMuted", p.originalMuted)
             .put("musicVolume", p.musicVolume.toDouble())
+            .put("fades", p.fades)
+            .put("voices", JSONArray(p.voices.map {
+                JSONObject().put("id", it.id).put("path", it.path)
+                    .put("startMs", it.startMs).put("durationMs", it.durationMs)
+            }))
             .put("clips", JSONArray(p.clips.map {
                 JSONObject().put("id", it.id).put("uri", it.uri.toString())
                     .put("sourceMs", it.sourceMs).put("startMs", it.startMs)
@@ -65,6 +70,11 @@ class Drafts(private val context: Context) {
             music = if (json.has("music")) Uri.parse(json.getString("music")).takeIf(::readable) else null,
             originalMuted = json.getBoolean("originalMuted"),
             musicVolume = json.getDouble("musicVolume").toFloat(),
+            // Missing from drafts saved by earlier versions.
+            fades = json.optBoolean("fades"),
+            voices = json.optJSONArray("voices")?.objects().orEmpty().map {
+                Voice(it.getLong("id"), it.getString("path"), it.getLong("startMs"), it.getLong("durationMs"))
+            }.filter { File(it.path).exists() },
         )
     }.getOrNull()
 

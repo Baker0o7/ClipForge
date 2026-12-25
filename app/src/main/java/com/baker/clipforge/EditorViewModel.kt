@@ -34,12 +34,19 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var poll: Job? = null
 
     private val drafts = Drafts(app)
+    private val recorder = Recorder(app)
+    private var recordingFrom = 0L
+    var recording by mutableStateOf(false)
+        private set
 
     init {
         drafts.load()?.let { saved ->
             project = saved
+            // Takes left over from deleted or undone recordings.
+            val used = saved.voices.map { it.path }.toSet()
+            recorder.folder.listFiles()?.filterNot { it.absolutePath in used }?.forEach { it.delete() }
             selectedId = saved.clips.firstOrNull()?.id
-            nextId = (saved.clips.map { it.id } + saved.texts.map { it.id }).maxOrNull()?.plus(1) ?: 1L
+            nextId = (saved.clips.map { it.id } + saved.texts.map { it.id } + saved.voices.map { it.id }).maxOrNull()?.plus(1) ?: 1L
         }
     }
 
@@ -127,6 +134,33 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         selectedId = project.clips.firstOrNull()?.id
     }
 
+    fun duplicateSelected() {
+        val i = project.clips.indexOfFirst { it.id == selectedId }
+        if (i < 0) return
+        val copy = project.clips[i].copy(id = newId())
+        edit { p -> p.copy(clips = p.clips.toMutableList().apply { add(i + 1, copy) }) }
+        selectedId = copy.id
+    }
+
+    fun startRecording(atMs: Long): Boolean {
+        if (recording) return false
+        recordingFrom = atMs
+        recording = recorder.start()
+        if (!recording) message = "Could not open the microphone"
+        return recording
+    }
+
+    /** A new take replaces any it overlaps. */
+    fun stopRecording() {
+        if (!recording) return
+        recording = false
+        val (file, length) = recorder.stop() ?: return
+        val take = Voice(newId(), file.absolutePath, recordingFrom, length)
+        edit { p ->
+            p.copy(voices = p.voices.filterNot { it.startMs < take.endMs && take.startMs < it.endMs } + take)
+        }
+    }
+
     fun move(by: Int) = edit { p ->
         val from = p.clips.indexOfFirst { it.id == selectedId }
         val to = from + by
@@ -162,5 +196,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         message = text
     }
 
-    override fun onCleared() = exporter.cancel()
+    override fun onCleared() {
+        stopRecording()
+        exporter.cancel()
+    }
 }

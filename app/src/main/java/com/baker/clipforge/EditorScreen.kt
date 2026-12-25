@@ -2,6 +2,7 @@
 
 package com.baker.clipforge
 
+import android.Manifest
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -29,6 +30,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -41,6 +45,7 @@ fun EditorScreen(vm: EditorViewModel) {
     val preview = rememberPreview(project)
     var panel by remember { mutableStateOf(Panel.NONE) }
     var editingText by remember { mutableStateOf<TextItem?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     val pickVideos = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(20)
@@ -49,6 +54,44 @@ fun EditorScreen(vm: EditorViewModel) {
         if (uri != null) vm.setMusic(uri)
     }
     fun addVideos() = pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+
+    fun record() {
+        preview.video.pause()
+        if (preview.positionMs >= project.durationMs - MIN_CLIP_MS) preview.seek(0)
+        if (vm.startRecording(preview.positionMs)) {
+            preview.recording = true
+            // Silence playback so the microphone only picks up the voice.
+            preview.video.volume = 0f
+            preview.music.volume = 0f
+            preview.syncVoice(force = true)
+            preview.video.play()
+        }
+    }
+    fun stopRecording() {
+        if (!preview.recording) return
+        preview.video.pause()
+        preview.recording = false
+        preview.video.volume = if (project.originalMuted) 0f else 1f
+        preview.music.volume = project.musicVolume
+        vm.stopRecording()
+    }
+    val askMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) record() else vm.message = "Microphone permission is needed for voiceover"
+    }
+    if (vm.recording) {
+        // Stop at the end of the video, or if the app goes to the background.
+        LaunchedEffect(Unit) {
+            val lifecycleStillActive = { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+            while (preview.positionMs < vm.project.durationMs - 80 && lifecycleStillActive()) delay(100)
+            stopRecording()
+        }
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Recording voiceover") },
+            text = { Text("${time(preview.positionMs)} / ${time(project.durationMs)}") },
+            confirmButton = { TextButton({ stopRecording() }) { Text("Stop") } },
+        )
+    }
 
     LaunchedEffect(vm.message) {
         vm.message?.let {
@@ -129,6 +172,9 @@ fun EditorScreen(vm: EditorViewModel) {
                     Text("Original sound", Modifier.weight(1f))
                     Switch(!project.originalMuted, { on -> vm.edit { it.copy(originalMuted = !on) } })
                 }
+                if (project.voices.isNotEmpty()) {
+                    TextButton({ vm.edit { it.copy(voices = emptyList()) } }) { Text("Remove voiceover") }
+                }
                 if (project.music != null) {
                     var volume by remember(project.musicVolume) { mutableFloatStateOf(project.musicVolume) }
                     Text("Music")
@@ -148,6 +194,9 @@ fun EditorScreen(vm: EditorViewModel) {
                 preview.video.pause()
                 editingText = TextItem(vm.newId(), "", 0xFFFFFFFF.toInt(), 0.08f)
             }
+            Tool("Voiceover") { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
+            Tool(if (project.fades) "Fades ✓" else "Fades") { vm.edit { it.copy(fades = !it.fades) } }
+            Tool("Duplicate") { vm.duplicateSelected() }
             Tool("Music") { pickMusic.launch(arrayOf("audio/*")) }
             Tool("Filters") { toggle(Panel.FILTER) }
             Tool("Volume") { toggle(Panel.VOLUME) }

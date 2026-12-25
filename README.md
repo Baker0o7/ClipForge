@@ -4,7 +4,8 @@ A vertical (9:16) video editor for Android: Kotlin, Jetpack Compose, Media3 1.8.
 
 ## Features
 Multi-clip import, split, trim, reorder, delete, undo, speed 0.5x-3x, filters, timed and draggable
-text/emoji, looping music with volume, mute original sound, one autosaved draft, 720x1280 MP4 export to Movies/ClipForge.
+text/emoji, looping music with volume, mute original sound, one autosaved draft,
+voiceover, fade-through-black transitions, duplicate clip, 720x1280 MP4 export to Movies/ClipForge.
 
 ## Build
 Push to GitHub; the "Build APK" workflow uploads `clipforge-release-apk` when the `KEYSTORE_BASE64`
@@ -12,4 +13,4 @@ and `KEYSTORE_PASSWORD` repository secrets are set, otherwise `clipforge-debug-a
 Or open the folder in Android Studio.
 
 ## Not included yet
-Camera recording, transitions, auto captions, voiceover, green screen, AR effects, multiple drafts.
+Camera recording, crossfade transitions, auto captions, green screen, AR effects, multiple drafts.

@@ -21,6 +21,7 @@ import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
+import androidx.media3.effect.RgbMatrix
 import androidx.media3.effect.SpeedChangeEffect
 import androidx.media3.effect.StaticOverlaySettings
 import androidx.media3.effect.TextOverlay
@@ -139,13 +140,50 @@ class Exporter(private val context: Context) {
             tracks += EditedMediaItemSequence.Builder(song).setIsLooping(true).build()
         }
 
+        voiceTrack(p)?.let { tracks += it }
+
         val builder = Composition.Builder(tracks)
             .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+        val frameEffects = mutableListOf<Effect>()
+        // Fade first, so text stays readable through a transition.
+        if (p.fades) frameEffects += fade(p)
         if (p.texts.isNotEmpty()) {
             val overlays: List<TextureOverlay> = p.texts.map(::overlay)
-            builder.setEffects(Effects(emptyList(), listOf<Effect>(OverlayEffect(overlays))))
+            frameEffects += OverlayEffect(overlays)
         }
+        if (frameEffects.isNotEmpty()) builder.setEffects(Effects(emptyList(), frameEffects))
         return builder.build()
+    }
+
+    private fun fade(p: Project) = RgbMatrix { presentationTimeUs, _ ->
+        val level = p.brightnessAt(presentationTimeUs / 1000)
+        floatArrayOf(
+            level, 0f, 0f, 0f,
+            0f, level, 0f, 0f,
+            0f, 0f, level, 0f,
+            0f, 0f, 0f, 1f,
+        )
+    }
+
+    /** All takes on one audio track, with silence between them. */
+    private fun voiceTrack(p: Project): EditedMediaItemSequence? {
+        val takes = p.voices.sortedBy { it.startMs }.filter { it.startMs < p.durationMs }
+        if (takes.isEmpty()) return null
+        val track = EditedMediaItemSequence.Builder().experimentalSetForceAudioTrack(true)
+        var cursor = 0L
+        for (take in takes) {
+            if (take.startMs > cursor) track.addGap((take.startMs - cursor) * 1000)
+            val length = minOf(take.durationMs, p.durationMs - take.startMs)
+            val item = MediaItem.Builder()
+                .setUri(Uri.fromFile(File(take.path)))
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder().setEndPositionMs(length).build()
+                )
+                .build()
+            track.addItem(EditedMediaItem.Builder(item).build())
+            cursor = take.startMs + length
+        }
+        return track.build()
     }
 
     private fun overlay(item: TextItem): TextOverlay {
