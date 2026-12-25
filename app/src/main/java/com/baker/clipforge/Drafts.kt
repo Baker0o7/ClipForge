@@ -26,6 +26,7 @@ class Drafts(private val context: Context) {
             .put("originalMuted", p.originalMuted)
             .put("musicVolume", p.musicVolume.toDouble())
             .put("fades", p.fades)
+            .put("hd", p.hd)
             .put("voices", JSONArray(p.voices.map {
                 JSONObject().put("id", it.id).put("path", it.path)
                     .put("startMs", it.startMs).put("durationMs", it.durationMs)
@@ -34,11 +35,12 @@ class Drafts(private val context: Context) {
                 JSONObject().put("id", it.id).put("uri", it.uri.toString())
                     .put("sourceMs", it.sourceMs).put("startMs", it.startMs)
                     .put("endMs", it.endMs).put("speed", it.speed.toDouble())
+                    .put("volume", it.volume.toDouble()).put("turns", it.turns).put("mirrored", it.mirrored)
             }))
             .put("texts", JSONArray(p.texts.map {
                 JSONObject().put("id", it.id).put("text", it.text).put("color", it.color)
                     .put("size", it.size.toDouble()).put("x", it.x.toDouble()).put("y", it.y.toDouble())
-                    .put("startMs", it.startMs).put("endMs", it.endMs)
+                    .put("startMs", it.startMs).put("endMs", it.endMs).put("boxed", it.boxed)
             }))
         val stream = runCatching { file.startWrite() }.getOrNull() ?: return
         try {
@@ -56,14 +58,15 @@ class Drafts(private val context: Context) {
             clips = json.getJSONArray("clips").objects().map {
                 Clip(
                     it.getLong("id"), Uri.parse(it.getString("uri")), it.getLong("sourceMs"),
-                    it.getLong("startMs"), it.getLong("endMs"), it.getDouble("speed").toFloat(),
+                    it.getLong("startMs"), it.getLong("endMs"), it.getDouble("speed").toFloat(), it.optDouble("volume", 1.0).toFloat(),
+                    it.optInt("turns"), it.optBoolean("mirrored"),
                 )
             }.filter { readable(it.uri) },
             texts = json.getJSONArray("texts").objects().map {
                 TextItem(
                     it.getLong("id"), it.getString("text"), it.getInt("color"),
                     it.getDouble("size").toFloat(), it.getDouble("x").toFloat(),
-                    it.getDouble("y").toFloat(), it.getLong("startMs"), it.getLong("endMs"),
+                    it.getDouble("y").toFloat(), it.getLong("startMs"), it.getLong("endMs"), it.optBoolean("boxed"),
                 )
             },
             filter = Filter.valueOf(json.getString("filter")),
@@ -72,6 +75,7 @@ class Drafts(private val context: Context) {
             musicVolume = json.getDouble("musicVolume").toFloat(),
             // Missing from drafts saved by earlier versions.
             fades = json.optBoolean("fades"),
+            hd = json.optBoolean("hd"),
             voices = json.optJSONArray("voices")?.objects().orEmpty().map {
                 Voice(it.getLong("id"), it.getString("path"), it.getLong("startMs"), it.getLong("durationMs"))
             }.filter { File(it.path).exists() },

@@ -1,0 +1,169 @@
+package com.baker.clipforge
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+private const val DP_PER_SECOND = 56f
+private val FRAME = 56.dp
+
+private fun widthOf(ms: Long): Dp = (ms * DP_PER_SECOND / 1000f).dp
+
+/** The clips scroll under a fixed playhead in the middle of the screen. */
+@Composable
+fun Timeline(
+    preview: PreviewState,
+    project: Project,
+    selectedId: Long?,
+    onSelect: (Long?) -> Unit,
+    onText: (TextItem) -> Unit,
+) {
+    val scroll = rememberScrollState()
+    val pxPerMs = with(LocalDensity.current) { DP_PER_SECOND.dp.toPx() } / 1000f
+    val dragged by scroll.interactionSource.collectIsDraggedAsState()
+    var scrubbing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(dragged, scroll.isScrollInProgress) {
+        if (dragged) {
+            scrubbing = true
+            preview.video.pause()
+        } else if (!scroll.isScrollInProgress) {
+            scrubbing = false
+        }
+    }
+    LaunchedEffect(scrubbing) {
+        if (scrubbing) snapshotFlow { scroll.value }.collect { preview.seek((it / pxPerMs).toLong()) }
+    }
+    // maxValue changes once a new clip has been measured, so it is a key too.
+    LaunchedEffect(preview.positionMs, scrubbing, scroll.maxValue) {
+        if (!scrubbing) scroll.scrollTo((preview.positionMs * pxPerMs).roundToInt())
+    }
+
+    BoxWithConstraints(Modifier.fillMaxWidth().height(112.dp)) {
+        val half = maxWidth / 2
+        Row(Modifier.horizontalScroll(scroll)) {
+            Spacer(Modifier.width(half))
+            Column(
+                Modifier.width(widthOf(project.durationMs))
+                    .pointerInput(Unit) { detectTapGestures { onSelect(null) } }
+            ) {
+                Row(Modifier.height(FRAME)) {
+                    project.clips.forEach { clip ->
+                        key(clip.id) {
+                            ClipStrip(clip, clip.id == selectedId) { onSelect(clip.id) }
+                        }
+                    }
+                }
+                Track(project.durationMs) {
+                    project.texts.forEach {
+                        Bar(it.startMs, minOf(it.endMs, project.durationMs), it.text, Color(0xFF7C4DFF)) { onText(it) }
+                    }
+                }
+                Track(project.durationMs) {
+                    project.voices.forEach {
+                        Bar(it.startMs, minOf(it.endMs, project.durationMs), "Voice", Color(0xFF00897B)) {}
+                    }
+                }
+            }
+            Spacer(Modifier.width(half))
+        }
+        Box(Modifier.align(Alignment.Center).width(2.dp).fillMaxHeight().background(Color.White))
+    }
+}
+
+@Composable
+private fun Track(durationMs: Long, content: @Composable BoxScope.() -> Unit) {
+    Box(Modifier.padding(top = 4.dp).width(widthOf(durationMs)).height(22.dp), content = content)
+}
+
+@Composable
+private fun Bar(startMs: Long, endMs: Long, label: String, color: Color, onClick: () -> Unit) {
+    if (endMs <= startMs) return
+    Box(
+        Modifier.offset(x = widthOf(startMs)).width(widthOf(endMs - startMs)).fillMaxHeight()
+            .clip(RoundedCornerShape(4.dp)).background(color).clickable(onClick = onClick)
+    ) {
+        Text(
+            label, Modifier.padding(horizontal = 4.dp), maxLines = 1, overflow = TextOverflow.Clip,
+            style = MaterialTheme.typography.labelSmall, color = Color.White,
+        )
+    }
+}
+
+@Composable
+private fun ClipStrip(clip: Clip, selected: Boolean, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val width = widthOf(clip.outputMs)
+    val count = ceil(width / FRAME).toInt().coerceAtLeast(1)
+    val frames by produceState(emptyList<Bitmap>(), clip.uri, clip.startMs, clip.endMs, count) {
+        value = withContext(Dispatchers.IO) { frames(context, clip, count.coerceAtMost(24)) }
+    }
+    Box(
+        Modifier.width(width).fillMaxHeight().background(Color.DarkGray).clickable(onClick = onClick)
+            .border(
+                if (selected) 3.dp else 1.dp,
+                if (selected) MaterialTheme.colorScheme.primary else Color.Black,
+            )
+            .padding(if (selected) 3.dp else 1.dp)
+    ) {
+        Row(Modifier.clip(RoundedCornerShape(2.dp))) {
+            if (frames.isNotEmpty()) repeat(count) { i ->
+                Image(
+                    frames[i * frames.size / count].asImageBitmap(), null,
+                    Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop,
+                )
+            }
+        }
+        Text(
+            if (clip.speed == 1f) time(clip.outputMs) else "${time(clip.outputMs)} · ${clip.speed}x",
+            Modifier.align(Alignment.BottomStart).background(Color(0x99000000)).padding(horizontal = 3.dp),
+            style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1,
+        )
+    }
+}
+
+private fun frames(context: Context, clip: Clip, count: Int): List<Bitmap> {
+    val r = MediaMetadataRetriever()
+    return try {
+        r.setDataSource(context, clip.uri)
+        (0 until count).mapNotNull {
+            val at = clip.startMs + (clip.endMs - clip.startMs) * it / count
+            r.getScaledFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 120, 120)
+        }
+    } catch (e: Exception) {
+        emptyList()
+    } finally {
+        r.release()
+    }
+}
+
+fun time(ms: Long): String = "%d:%02d.%d".format(ms / 60000, ms / 1000 % 60, ms / 100 % 10)

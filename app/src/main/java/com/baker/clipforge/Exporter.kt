@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
+import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
@@ -105,11 +106,11 @@ class Exporter(private val context: Context) {
     private fun compose(p: Project): Composition {
         val videoItems = p.clips.map { clip ->
             val audio = mutableListOf<AudioProcessor>()
-            val video = mutableListOf<Effect>(
-                Presentation.createForWidthAndHeight(
-                    OUT_WIDTH, OUT_HEIGHT, Presentation.LAYOUT_SCALE_TO_FIT
-                )
+            val video = clip.transform().toMutableList()
+            video += Presentation.createForWidthAndHeight(
+                p.outWidth, p.outHeight, Presentation.LAYOUT_SCALE_TO_FIT
             )
+            if (clip.volume != 1f) audio += gain(clip.volume)
             video += p.filter.effects()
             if (clip.speed != 1f) {
                 audio += SonicAudioProcessor().apply { setSpeed(clip.speed) }
@@ -126,13 +127,7 @@ class Exporter(private val context: Context) {
 
         val tracks = mutableListOf(videoTrack.build())
         p.music?.let { uri ->
-            val mixer = ChannelMixingAudioProcessor()
-            for (channels in 1..2) {
-                mixer.putChannelMixingMatrix(
-                    ChannelMixingMatrix.createForConstantGain(channels, channels)
-                        .scaleBy(p.musicVolume)
-                )
-            }
+            val mixer = gain(p.musicVolume)
             val song = EditedMediaItem.Builder(MediaItem.fromUri(uri))
                 .setRemoveVideo(true)
                 .setEffects(Effects(listOf<AudioProcessor>(mixer), emptyList()))
@@ -148,7 +143,7 @@ class Exporter(private val context: Context) {
         // Fade first, so text stays readable through a transition.
         if (p.fades) frameEffects += fade(p)
         if (p.texts.isNotEmpty()) {
-            val overlays: List<TextureOverlay> = p.texts.map(::overlay)
+            val overlays: List<TextureOverlay> = p.texts.map { overlay(it, p.outWidth) }
             frameEffects += OverlayEffect(overlays)
         }
         if (frameEffects.isNotEmpty()) builder.setEffects(Effects(emptyList(), frameEffects))
@@ -186,11 +181,20 @@ class Exporter(private val context: Context) {
         return track.build()
     }
 
-    private fun overlay(item: TextItem): TextOverlay {
+    private fun gain(volume: Float) = ChannelMixingAudioProcessor().apply {
+        for (channels in 1..2) {
+            putChannelMixingMatrix(
+                ChannelMixingMatrix.createForConstantGain(channels, channels).scaleBy(volume)
+            )
+        }
+    }
+
+    private fun overlay(item: TextItem, frameWidth: Int): TextOverlay {
         val span = SpannableString(item.text)
         val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         span.setSpan(ForegroundColorSpan(item.color), 0, span.length, flags)
-        span.setSpan(AbsoluteSizeSpan((item.size * OUT_WIDTH).toInt()), 0, span.length, flags)
+        span.setSpan(AbsoluteSizeSpan((item.size * frameWidth).toInt()), 0, span.length, flags)
+        if (item.boxed) span.setSpan(BackgroundColorSpan(boxColor(item.color)), 0, span.length, flags)
 
         fun settings(alpha: Float) = StaticOverlaySettings.Builder()
             .setBackgroundFrameAnchor(item.x * 2 - 1, 1 - item.y * 2)

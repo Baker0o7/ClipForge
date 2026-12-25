@@ -2,8 +2,6 @@ package com.baker.clipforge
 
 import android.net.Uri
 
-const val OUT_WIDTH = 720
-const val OUT_HEIGHT = 1280
 const val MIN_CLIP_MS = 300L
 const val FADE_MS = 250L
 
@@ -19,6 +17,10 @@ data class Clip(
     val startMs: Long = 0,
     val endMs: Long = sourceMs,
     val speed: Float = 1f,
+    val volume: Float = 1f,
+    /** Clockwise quarter turns, 0..3. */
+    val turns: Int = 0,
+    val mirrored: Boolean = false,
 ) {
     /** Length on the output timeline, after speed. */
     val outputMs: Long get() = ((endMs - startMs) / speed).toLong()
@@ -34,6 +36,7 @@ data class TextItem(
     val y: Float = 0.5f,
     val startMs: Long = 0,
     val endMs: Long = Long.MAX_VALUE,
+    val boxed: Boolean = false,
 )
 
 data class Project(
@@ -45,7 +48,10 @@ data class Project(
     val musicVolume: Float = 0.8f,
     val voices: List<Voice> = emptyList(),
     val fades: Boolean = false,
+    val hd: Boolean = false,
 ) {
+    val outWidth: Int get() = if (hd) 1080 else 720
+    val outHeight: Int get() = if (hd) 1920 else 1280
     val durationMs: Long get() = clips.sumOf { it.outputMs }
     fun offsetOf(index: Int): Long = clips.take(index).sumOf { it.outputMs }
 
@@ -60,4 +66,11 @@ data class Project(
         }
         return (nearest.toFloat() / FADE_MS).coerceIn(0f, 1f)
     }
+}
+
+/** Background colour for boxed text: whatever contrasts with the letters. */
+fun boxColor(textColor: Int): Int {
+    val light = ((textColor shr 16 and 255) * 299 + (textColor shr 8 and 255) * 587 +
+        (textColor and 255) * 114) / 1000 > 140
+    return if (light) 0xCC000000.toInt() else 0xCCFFFFFF.toInt()
 }

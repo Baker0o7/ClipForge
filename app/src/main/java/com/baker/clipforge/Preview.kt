@@ -10,6 +10,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,6 +25,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -27,6 +35,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.effect.Presentation
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
@@ -37,10 +46,11 @@ import kotlin.math.roundToInt
 /** Plays the clip list plus the looping music track, on one output timeline. */
 class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPlayer) {
     private var voiceId: Long? = null
-    var recording = false
+    var recording by mutableStateOf(false)
     var positionMs by mutableLongStateOf(0L)
     var playing by mutableStateOf(false)
     var project = Project()
+    private var effectsKey: List<Any> = listOf(Filter.NONE, 0, false)
 
     fun toggle() {
         when {
@@ -68,8 +78,23 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPla
         syncVoice(force = true)
     }
 
-    fun applySpeed() {
-        project.clips.getOrNull(video.currentMediaItemIndex)?.let { video.setPlaybackSpeed(it.speed) }
+    /** Applies the settings of whichever clip is playing. */
+    fun applyClip() {
+        val clip = project.clips.getOrNull(video.currentMediaItemIndex) ?: return
+        video.setPlaybackSpeed(clip.speed)
+        video.volume = if (recording || project.originalMuted) 0f else clip.volume
+        music.volume = if (recording) 0f else project.musicVolume
+        val key = listOf(project.filter, clip.turns, clip.mirrored)
+        if (key != effectsKey) {
+            effectsKey = key
+            val transform = clip.transform()
+            // A turned clip is letterboxed here the same way the export does it.
+            val frame = if (transform.isEmpty()) emptyList() else listOf(
+                Presentation.createForWidthAndHeight(720, 1280, Presentation.LAYOUT_SCALE_TO_FIT)
+            )
+            video.setVideoEffects(transform + frame + project.filter.effects())
+            video.seekTo(video.currentPosition) // redraws the frame while paused
+        }
     }
 
     fun tick() {
@@ -125,7 +150,7 @@ fun rememberPreview(project: Project): PreviewState {
 
     DisposableEffect(Unit) {
         val listener = object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = state.applySpeed()
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = state.applyClip()
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 state.playing = isPlaying
                 state.music.playWhenReady = isPlaying
@@ -152,14 +177,10 @@ fun rememberPreview(project: Project): PreviewState {
         state.video.setMediaItems(project.clips.map(::clippedItem))
         state.video.prepare()
         state.seek(at)
-        state.applySpeed()
+        state.applyClip()
     }
     SideEffect { state.project = project }
 
-    LaunchedEffect(project.filter) {
-        state.video.setVideoEffects(project.filter.effects())
-        state.video.seekTo(state.video.currentPosition) // redraws the frame while paused
-    }
     LaunchedEffect(project.music) {
         state.music.clearMediaItems()
         project.music?.let {
@@ -168,9 +189,9 @@ fun rememberPreview(project: Project): PreviewState {
             state.music.prepare()
         }
     }
-    LaunchedEffect(project.originalMuted, project.musicVolume) {
-        state.video.volume = if (project.originalMuted) 0f else 1f
-        state.music.volume = project.musicVolume
+    LaunchedEffect(project.filter, project.clips, project.originalMuted, project.musicVolume, state.recording) {
+        state.project = project
+        state.applyClip()
     }
     LaunchedEffect(project.voices) { state.syncVoice(force = true) }
     LaunchedEffect(state.playing) {
@@ -188,12 +209,14 @@ fun PreviewPane(
     project: Project,
     onMoveText: (TextItem) -> Unit,
     onTapText: (TextItem) -> Unit,
+    onTapVideo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.aspectRatio(9f / 16f).background(Color.Black)) {
             val width = constraints.maxWidth
             val height = constraints.maxHeight
+            val currentTapVideo by rememberUpdatedState(onTapVideo)
             AndroidView(
                 factory = { PlayerView(it).apply { useController = false; player = preview.video } },
                 modifier = Modifier.fillMaxSize(),
@@ -201,6 +224,18 @@ fun PreviewPane(
             val dim = 1f - project.brightnessAt(preview.positionMs)
             if (project.fades && preview.playing && dim > 0f) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
+            }
+            // Catches taps on the picture; text is drawn above it and keeps its own gestures.
+            Box(
+                Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { currentTapVideo() } },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!preview.playing && !preview.recording) {
+                    Icon(
+                        Icons.Rounded.PlayArrow, "Play", tint = Color.White,
+                        modifier = Modifier.size(64.dp).background(Color(0x66000000), CircleShape).padding(8.dp),
+                    )
+                }
             }
             project.texts
                 .filter { preview.positionMs >= it.startMs && preview.positionMs <= it.endMs }
@@ -232,6 +267,7 @@ private fun TextSticker(
         item.text,
         color = Color(item.color),
         fontSize = size,
+        style = TextStyle(background = if (item.boxed) Color(boxColor(item.color)) else Color.Unspecified),
         lineHeight = size * 1.2f,
         textAlign = TextAlign.Center,
         modifier = Modifier

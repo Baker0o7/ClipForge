@@ -8,6 +8,7 @@ import androidx.media3.effect.Contrast
 import androidx.media3.effect.HslAdjustment
 import androidx.media3.effect.RgbAdjustment
 import androidx.media3.effect.RgbFilter
+import androidx.media3.effect.ScaleAndRotateTransformation
 
 /** Shared by preview and export so both look the same. */
 enum class Filter(val label: String) {
@@ -28,3 +29,13 @@ enum class Filter(val label: String) {
     private fun rgb(r: Float, g: Float, b: Float): Effect =
         RgbAdjustment.Builder().setRedScale(r).setGreenScale(g).setBlueScale(b).build()
 }
+
+/** Rotation and mirroring of one clip. Empty when the clip is untouched. */
+fun Clip.transform(): List<Effect> =
+    if (turns == 0 && !mirrored) emptyList()
+    else listOf(
+        ScaleAndRotateTransformation.Builder()
+            .setScale(if (mirrored) -1f else 1f, 1f)
+            .setRotationDegrees(((4 - turns) % 4) * 90f) // Media3 turns counter-clockwise
+            .build()
+    )

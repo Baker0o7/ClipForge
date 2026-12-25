@@ -3,41 +3,61 @@
 package com.baker.clipforge
 
 import android.Manifest
-import android.graphics.Bitmap
-import android.media.MediaMetadataRetriever
-import android.net.Uri
+import android.content.Intent
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FilterVintage
+import androidx.compose.material.icons.rounded.Flip
+import androidx.compose.material.icons.rounded.Gradient
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
-private enum class Panel { NONE, TRIM, SPEED, FILTER, VOLUME }
+private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, SOUND }
 
 @Composable
 fun EditorScreen(vm: EditorViewModel) {
@@ -62,8 +82,7 @@ fun EditorScreen(vm: EditorViewModel) {
         if (vm.startRecording(preview.positionMs)) {
             preview.recording = true
             // Silence playback so the microphone only picks up the voice.
-            preview.video.volume = 0f
-            preview.music.volume = 0f
+            preview.applyClip()
             preview.syncVoice(force = true)
             preview.video.play()
         }
@@ -72,8 +91,7 @@ fun EditorScreen(vm: EditorViewModel) {
         if (!preview.recording) return
         preview.video.pause()
         preview.recording = false
-        preview.video.volume = if (project.originalMuted) 0f else 1f
-        preview.music.volume = project.musicVolume
+        preview.applyClip()
         vm.stopRecording()
     }
     val askMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -101,110 +119,149 @@ fun EditorScreen(vm: EditorViewModel) {
         }
     }
 
+    var confirmNew by remember { mutableStateOf(false) }
+    val clip = vm.selected
+    if (clip == null && panel in listOf(Panel.TRIM, Panel.SPEED, Panel.CLIP_VOLUME)) panel = Panel.NONE
+    BackHandler(panel != Panel.NONE || clip != null) {
+        if (panel != Panel.NONE) panel = Panel.NONE else vm.selectedId = null
+    }
+    val view = LocalView.current
+    DisposableEffect(vm.exporting) {
+        view.keepScreenOn = vm.exporting
+        onDispose { view.keepScreenOn = false }
+    }
+
+    fun toggle(p: Panel) { panel = if (panel == p) Panel.NONE else p }
+    fun newText() {
+        preview.video.pause()
+        editingText = TextItem(vm.newId(), "", 0xFFFFFFFF.toInt(), 0.08f, startMs = preview.positionMs)
+    }
+
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ vm.undo() }, enabled = vm.undoCount > 0) { Text("Undo") }
-            TextButton({ preview.video.pause(); vm.newProject() }, enabled = project.clips.isNotEmpty()) { Text("New") }
-            Spacer(Modifier.weight(1f))
-            Button({ preview.video.pause(); vm.export() }, enabled = project.clips.isNotEmpty()) { Text("Export") }
+        if (project.clips.isEmpty()) {
+            EmptyState(vm.undoCount > 0, { vm.undo() }, { addVideos() })
+            return@Column
         }
 
-        if (project.clips.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                Button({ addVideos() }) { Text("+ New video") }
-            }
-            return@Column
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ confirmNew = true }) { Icon(Icons.Rounded.Close, "New project") }
+            IconButton({ vm.undo() }, enabled = vm.undoCount > 0) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
+            IconButton({ vm.redo() }, enabled = vm.redoCount > 0) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
+            Spacer(Modifier.weight(1f))
+            TextButton({ vm.edit { it.copy(hd = !it.hd) } }) { Text(if (project.hd) "1080p" else "720p") }
+            Button({ preview.video.pause(); vm.export() }, Modifier.padding(end = 8.dp)) { Text("Export") }
         }
 
         PreviewPane(
             preview, project,
             onMoveText = { moved -> vm.edit { p -> p.copy(texts = p.texts.map { if (it.id == moved.id) moved else it }) } },
-            onTapText = { editingText = it },
+            onTapText = { preview.video.pause(); editingText = it },
+            onTapVideo = { preview.toggle() },
             modifier = Modifier.weight(1f).fillMaxWidth(),
         )
 
-        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ preview.toggle() }) { Text(if (preview.playing) "Pause" else "Play") }
-            Slider(
-                value = preview.positionMs.toFloat(),
-                onValueChange = { preview.video.pause(); preview.seek(it.toLong()) },
-                valueRange = 0f..project.durationMs.coerceAtLeast(1).toFloat(),
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-            )
-            Text("${time(preview.positionMs)} / ${time(project.durationMs)}", style = MaterialTheme.typography.labelSmall)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ preview.toggle() }) {
+                Icon(if (preview.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play or pause")
+            }
+            Text("${time(preview.positionMs)} / ${time(project.durationMs)}", style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.weight(1f))
+            IconButton({ addVideos() }) { Icon(Icons.Rounded.Add, "Add clips") }
         }
 
-        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            items(project.clips, key = { it.id }) { clip ->
-                ClipTile(clip, clip.id == vm.selectedId) {
-                    vm.selectedId = clip.id
-                    preview.seek(project.offsetOf(project.clips.indexOf(clip)))
+        Timeline(
+            preview, project, vm.selectedId,
+            onSelect = { vm.selectedId = it },
+            onText = { preview.video.pause(); editingText = it },
+        )
+
+        if (panel != Panel.NONE) PanelSheet(panel.title, { panel = Panel.NONE }) {
+            when (panel) {
+                Panel.TRIM -> if (clip != null) TrimPanel(clip) { start, end ->
+                    vm.updateSelected { it.copy(startMs = start, endMs = end) }
                 }
+                Panel.SPEED -> Chips(listOf(0.5f, 0.75f, 1f, 1.5f, 2f, 3f), { "${it}x" }, clip?.speed) { s ->
+                    vm.updateSelected { it.copy(speed = s) }
+                }
+                Panel.CLIP_VOLUME -> if (clip != null) VolumeSlider("This clip", clip.volume) { v ->
+                    vm.updateSelected { it.copy(volume = v) }
+                }
+                Panel.FILTER -> Chips(Filter.entries, { it.label }, project.filter) { f ->
+                    vm.edit { it.copy(filter = f) }
+                }
+                Panel.SOUND -> Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Original sound", Modifier.weight(1f))
+                        Switch(!project.originalMuted, { on -> vm.edit { it.copy(originalMuted = !on) } })
+                    }
+                    if (project.music != null) {
+                        VolumeSlider("Music", project.musicVolume) { v -> vm.edit { it.copy(musicVolume = v) } }
+                        TextButton({ vm.edit { it.copy(music = null) } }) { Text("Remove music") }
+                    }
+                    if (project.voices.isNotEmpty()) {
+                        TextButton({ vm.edit { it.copy(voices = emptyList()) } }) { Text("Remove voiceover") }
+                    }
+                }
+                Panel.NONE -> Unit
             }
-            item { OutlinedButton({ addVideos() }, Modifier.height(56.dp)) { Text("+") } }
         }
 
-        val clip = vm.selected
-        when (panel) {
-            Panel.TRIM -> if (clip != null) key(clip.id, clip.startMs, clip.endMs) {
-                var range by remember { mutableStateOf(clip.startMs.toFloat()..clip.endMs.toFloat()) }
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    Text("Keep ${time(range.start.toLong())} to ${time(range.endInclusive.toLong())}")
-                    RangeSlider(
-                        value = range,
-                        onValueChange = { range = it },
-                        valueRange = 0f..clip.sourceMs.toFloat(),
-                        onValueChangeFinished = {
-                            val start = range.start.toLong().coerceAtMost(clip.sourceMs - MIN_CLIP_MS)
-                            val end = range.endInclusive.toLong().coerceIn(start + MIN_CLIP_MS, clip.sourceMs)
-                            vm.updateSelected { it.copy(startMs = start, endMs = end) }
-                        },
-                    )
+        // A different toolbar while a clip is selected.
+        key(clip != null) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
+                if (clip == null) {
+                    Tool(Icons.Rounded.ContentCut, "Split") { preview.video.pause(); vm.split(preview.positionMs) }
+                    Tool(Icons.Rounded.TextFields, "Text") { newText() }
+                    Tool(Icons.Rounded.MusicNote, "Music") { pickMusic.launch(arrayOf("audio/*")) }
+                    Tool(Icons.Rounded.Mic, "Voiceover") { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
+                    Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Sound", panel == Panel.SOUND) { toggle(Panel.SOUND) }
+                    Tool(Icons.Rounded.FilterVintage, "Filters", panel == Panel.FILTER) { toggle(Panel.FILTER) }
+                    Tool(Icons.Rounded.Gradient, "Fades", project.fades) { vm.edit { it.copy(fades = !it.fades) } }
+                } else {
+                    Tool(Icons.Rounded.KeyboardArrowDown, "Done") { vm.selectedId = null }
+                    Tool(Icons.Rounded.ContentCut, "Split") { preview.video.pause(); vm.split(preview.positionMs) }
+                    Tool(Icons.Rounded.Crop, "Trim", panel == Panel.TRIM) { toggle(Panel.TRIM) }
+                    Tool(Icons.Rounded.Speed, "Speed", panel == Panel.SPEED) { toggle(Panel.SPEED) }
+                    Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", panel == Panel.CLIP_VOLUME) { toggle(Panel.CLIP_VOLUME) }
+                    Tool(Icons.Rounded.RotateRight, "Rotate") { vm.updateSelected { it.copy(turns = (it.turns + 1) % 4) } }
+                    Tool(Icons.Rounded.Flip, "Mirror") { vm.updateSelected { it.copy(mirrored = !it.mirrored) } }
+                    Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
+                    Tool(Icons.AutoMirrored.Rounded.ArrowBack, "Move left") { vm.move(-1) }
+                    Tool(Icons.AutoMirrored.Rounded.ArrowForward, "Move right") { vm.move(1) }
+                    Tool(Icons.Rounded.Delete, "Delete") { vm.deleteSelected() }
                 }
             }
-            Panel.SPEED -> Chips(listOf(0.5f, 0.75f, 1f, 1.5f, 2f, 3f), { "${it}x" }, clip?.speed) { s ->
-                vm.updateSelected { it.copy(speed = s) }
-            }
-            Panel.FILTER -> Chips(Filter.entries, { it.label }, project.filter) { f ->
-                vm.edit { it.copy(filter = f) }
-            }
-            Panel.VOLUME -> Column(Modifier.padding(horizontal = 16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Original sound", Modifier.weight(1f))
-                    Switch(!project.originalMuted, { on -> vm.edit { it.copy(originalMuted = !on) } })
-                }
-                if (project.voices.isNotEmpty()) {
-                    TextButton({ vm.edit { it.copy(voices = emptyList()) } }) { Text("Remove voiceover") }
-                }
-                if (project.music != null) {
-                    var volume by remember(project.musicVolume) { mutableFloatStateOf(project.musicVolume) }
-                    Text("Music")
-                    Slider(volume, { volume = it }, onValueChangeFinished = { vm.edit { it.copy(musicVolume = volume) } })
-                    TextButton({ vm.edit { it.copy(music = null) } }) { Text("Remove music") }
-                }
-            }
-            Panel.NONE -> Unit
         }
+    }
 
-        fun toggle(p: Panel) { panel = if (panel == p) Panel.NONE else p }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(8.dp)) {
-            Tool("Split") { preview.video.pause(); vm.split(preview.positionMs) }
-            Tool("Trim") { toggle(Panel.TRIM) }
-            Tool("Speed") { toggle(Panel.SPEED) }
-            Tool("Text") {
-                preview.video.pause()
-                editingText = TextItem(vm.newId(), "", 0xFFFFFFFF.toInt(), 0.08f)
-            }
-            Tool("Voiceover") { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
-            Tool(if (project.fades) "Fades ✓" else "Fades") { vm.edit { it.copy(fades = !it.fades) } }
-            Tool("Duplicate") { vm.duplicateSelected() }
-            Tool("Music") { pickMusic.launch(arrayOf("audio/*")) }
-            Tool("Filters") { toggle(Panel.FILTER) }
-            Tool("Volume") { toggle(Panel.VOLUME) }
-            Tool("◀ Move") { vm.move(-1) }
-            Tool("Move ▶") { vm.move(1) }
-            Tool("Delete") { vm.deleteSelected() }
-        }
+    if (confirmNew) {
+        AlertDialog(
+            onDismissRequest = { confirmNew = false },
+            title = { Text("Start a new video?") },
+            text = { Text("This clears the timeline. You can undo it until you close the app.") },
+            confirmButton = {
+                TextButton({ confirmNew = false; preview.video.pause(); vm.newProject() }) { Text("Start new") }
+            },
+            dismissButton = { TextButton({ confirmNew = false }) { Text("Keep editing") } },
+        )
+    }
+
+    vm.exported?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { vm.exported = null },
+            title = { Text("Video saved") },
+            text = { Text("It is in your gallery, under Movies/ClipForge.") },
+            confirmButton = {
+                TextButton({
+                    val send = Intent(Intent.ACTION_SEND).setType("video/mp4")
+                        .putExtra(Intent.EXTRA_STREAM, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    context.startActivity(Intent.createChooser(send, "Share video"))
+                    vm.exported = null
+                }) { Text("Share") }
+            },
+            dismissButton = { TextButton({ vm.exported = null }) { Text("Done") } },
+        )
     }
 
     editingText?.let { item ->
@@ -232,44 +289,91 @@ fun EditorScreen(vm: EditorViewModel) {
     }
 }
 
-@Composable
-private fun Tool(label: String, onClick: () -> Unit) = TextButton(onClick) { Text(label) }
+private val Panel.title: String
+    get() = when (this) {
+        Panel.TRIM -> "Trim"
+        Panel.SPEED -> "Speed"
+        Panel.CLIP_VOLUME -> "Clip volume"
+        Panel.FILTER -> "Filters"
+        Panel.SOUND -> "Sound"
+        Panel.NONE -> ""
+    }
 
 @Composable
-private fun <T> Chips(options: List<T>, label: (T) -> String, selected: T?, onPick: (T) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-        options.forEach {
-            FilterChip(it == selected, { onPick(it) }, { Text(label(it)) }, Modifier.padding(end = 6.dp))
+private fun ColumnScope.EmptyState(canUndo: Boolean, onUndo: () -> Unit, onAdd: () -> Unit) {
+    Column(
+        Modifier.weight(1f).fillMaxWidth(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(Icons.Rounded.VideoLibrary, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
+        Text("ClipForge", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineMedium)
+        Text("Pick one or more videos to start", Modifier.padding(8.dp), color = Color.Gray)
+        Button(onAdd, Modifier.padding(top = 16.dp)) { Text("New video") }
+        if (canUndo) TextButton(onUndo) { Text("Undo clear") }
+    }
+}
+
+@Composable
+private fun PanelSheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        color = Color(0xFF1C1C1E),
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                IconButton(onClose) { Icon(Icons.Rounded.Check, "Close panel") }
+            }
+            content()
         }
     }
 }
 
 @Composable
-private fun ClipTile(clip: Clip, selected: Boolean, onClick: () -> Unit) {
-    val context = LocalContext.current
-    val thumb by produceState<Bitmap?>(null, clip.uri, clip.startMs) {
-        value = withContext(Dispatchers.IO) { thumbnail(context, clip.uri, clip.startMs) }
-    }
-    val width = (clip.outputMs / 100).toInt().coerceIn(56, 220).dp
-    Box(
-        Modifier.width(width).height(56.dp).background(Color.DarkGray)
-            .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-            .clickable(onClick = onClick)
-    ) {
-        thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-        Text(time(clip.outputMs), Modifier.align(Alignment.BottomStart).padding(3.dp), style = MaterialTheme.typography.labelSmall)
+private fun TrimPanel(clip: Clip, onTrim: (Long, Long) -> Unit) = key(clip.id, clip.startMs, clip.endMs) {
+    var range by remember { mutableStateOf(clip.startMs.toFloat()..clip.endMs.toFloat()) }
+    Column {
+        Text("Keep ${time(range.start.toLong())} to ${time(range.endInclusive.toLong())}")
+        RangeSlider(
+            value = range,
+            onValueChange = { range = it },
+            valueRange = 0f..clip.sourceMs.toFloat(),
+            onValueChangeFinished = {
+                val start = range.start.toLong().coerceAtMost(clip.sourceMs - MIN_CLIP_MS)
+                val end = range.endInclusive.toLong().coerceIn(start + MIN_CLIP_MS, clip.sourceMs)
+                onTrim(start, end)
+            },
+        )
     }
 }
 
-private fun thumbnail(context: android.content.Context, uri: Uri, atMs: Long): Bitmap? {
-    val r = MediaMetadataRetriever()
-    return try {
-        r.setDataSource(context, uri)
-        r.getScaledFrameAtTime(atMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 160, 160)
-    } catch (e: Exception) {
-        null
-    } finally {
-        r.release()
+@Composable
+private fun VolumeSlider(label: String, value: Float, onSet: (Float) -> Unit) {
+    var volume by remember(value) { mutableFloatStateOf(value) }
+    Text("$label: ${(volume * 100).toInt()}%")
+    Slider(volume, { volume = it }, onValueChangeFinished = { onSet(volume) })
+}
+
+@Composable
+private fun Tool(icon: ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
+    val tint = if (active) MaterialTheme.colorScheme.primary else Color.White
+    Column(
+        Modifier.clickable(onClick = onClick).widthIn(min = 72.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, null, tint = tint)
+        Text(label, color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    }
+}
+
+@Composable
+private fun <T> Chips(options: List<T>, label: (T) -> String, selected: T?, onPick: (T) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        options.forEach {
+            FilterChip(it == selected, { onPick(it) }, { Text(label(it)) }, Modifier.padding(end = 6.dp))
+        }
     }
 }
 
@@ -284,6 +388,7 @@ private fun TextDialog(
     var text by remember { mutableStateOf(item.text) }
     var color by remember { mutableIntStateOf(item.color) }
     var size by remember { mutableFloatStateOf(item.size) }
+    var boxed by remember { mutableStateOf(item.boxed) }
     val total = durationMs.coerceAtLeast(1).toFloat()
     var range by remember {
         mutableStateOf(item.startMs.toFloat().coerceIn(0f, total)..item.endMs.toFloat().coerceIn(0f, total))
@@ -305,6 +410,10 @@ private fun TextDialog(
                         )
                     }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Background box", Modifier.weight(1f))
+                    Switch(boxed, { boxed = it })
+                }
                 Text("Size")
                 Slider(size, { size = it }, valueRange = 0.04f..0.2f)
                 Text("Visible ${time(range.start.toLong())} to ${time(range.endInclusive.toLong())}")
@@ -314,7 +423,7 @@ private fun TextDialog(
         confirmButton = {
             TextButton(
                 {
-                    onSave(item.copy(text = text.trim(), color = color, size = size,
+                    onSave(item.copy(text = text.trim(), color = color, size = size, boxed = boxed,
                         startMs = range.start.toLong(), endMs = if (range.endInclusive >= total) Long.MAX_VALUE else range.endInclusive.toLong()))
                 },
                 enabled = text.isNotBlank(),
@@ -328,5 +437,3 @@ private fun TextDialog(
         },
     )
 }
-
-private fun time(ms: Long): String = "%d:%02d.%d".format(ms / 60000, ms / 1000 % 60, ms / 100 % 10)

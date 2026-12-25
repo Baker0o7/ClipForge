@@ -28,6 +28,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val history = ArrayDeque<Project>()
     var undoCount by mutableIntStateOf(0)
         private set
+    private val future = ArrayDeque<Project>()
+    var redoCount by mutableIntStateOf(0)
+        private set
+    var exported by mutableStateOf<Uri?>(null)
 
     private var nextId = 1L
     private val exporter = Exporter(app)
@@ -45,7 +49,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             // Takes left over from deleted or undone recordings.
             val used = saved.voices.map { it.path }.toSet()
             recorder.folder.listFiles()?.filterNot { it.absolutePath in used }?.forEach { it.delete() }
-            selectedId = saved.clips.firstOrNull()?.id
             nextId = (saved.clips.map { it.id } + saved.texts.map { it.id } + saved.voices.map { it.id }).maxOrNull()?.plus(1) ?: 1L
         }
     }
@@ -58,14 +61,29 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         history.addLast(project)
         if (history.size > 30) history.removeFirst()
         undoCount = history.size
+        future.clear()
+        redoCount = 0
         project = next
         drafts.save(next)
     }
 
     fun undo() {
-        project = history.removeLastOrNull() ?: return
+        val previous = history.removeLastOrNull() ?: return
+        future.addLast(project)
+        restore(previous)
+    }
+
+    fun redo() {
+        val next = future.removeLastOrNull() ?: return
+        history.addLast(project)
+        restore(next)
+    }
+
+    private fun restore(to: Project) {
+        project = to
         undoCount = history.size
-        drafts.save(project)
+        redoCount = future.size
+        drafts.save(to)
     }
 
     fun newId() = nextId++
@@ -77,7 +95,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Clears the timeline. Undo brings it back. */
     fun newProject() {
-        edit { Project() }
+        edit { Project(hd = it.hd) }
         selectedId = null
     }
 
@@ -87,7 +105,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (found.size < uris.size) message = "Some files could not be read"
         val clips = found.map { (uri, ms) -> Clip(newId(), uri, ms) }
         edit { it.copy(clips = it.clips + clips) }
-        if (selectedId == null) selectedId = clips.firstOrNull()?.id
     }
 
     private fun durationOf(uri: Uri): Long? {
@@ -131,7 +148,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteSelected() {
         edit { p -> p.copy(clips = p.clips.filterNot { it.id == selectedId }) }
-        selectedId = project.clips.firstOrNull()?.id
+        selectedId = null
     }
 
     fun duplicateSelected() {
@@ -174,7 +191,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         progress = 0
         exporter.start(
             project,
-            onDone = { finish("Saved to Movies/ClipForge") },
+            onDone = {
+                finish(null)
+                exported = it
+            },
             onFailed = { finish("Export failed. $it") },
         )
         poll = viewModelScope.launch {
@@ -190,7 +210,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         finish("Export cancelled")
     }
 
-    private fun finish(text: String) {
+    private fun finish(text: String?) {
         exporting = false
         poll?.cancel()
         message = text
