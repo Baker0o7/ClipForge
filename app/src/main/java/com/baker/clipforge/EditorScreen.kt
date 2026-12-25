@@ -171,7 +171,19 @@ fun EditorScreen(vm: EditorViewModel) {
 
         Timeline(
             preview, project, vm.selectedId,
-            onSelect = { vm.selectedId = it },
+            onSelect = { id ->
+                vm.selectedId = id
+                // Bring the playhead onto the clip so edits to it are visible.
+                val i = project.clips.indexOfFirst { it.id == id }
+                if (i >= 0) {
+                    val from = project.offsetOf(i)
+                    if (preview.positionMs < from || preview.positionMs >= from + project.clips[i].outputMs) {
+                        preview.video.pause()
+                        preview.seek(from)
+                        preview.applyClip()
+                    }
+                }
+            },
             onText = { preview.video.pause(); editingText = it },
         )
 
