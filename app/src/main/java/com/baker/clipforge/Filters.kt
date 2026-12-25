@@ -39,3 +39,11 @@ fun Clip.transform(): List<Effect> =
             .setRotationDegrees(((4 - turns) % 4) * 90f) // Media3 turns counter-clockwise
             .build()
     )
+
+/** The chosen filter followed by any manual adjustments. */
+fun Project.colorEffects(): List<Effect> = buildList {
+    addAll(filter.effects())
+    if (brightness != 0f) add(Brightness(brightness))
+    if (contrast != 0f) add(Contrast(contrast))
+    if (saturation != 0f) add(HslAdjustment.Builder().adjustSaturation(saturation).build())
+}

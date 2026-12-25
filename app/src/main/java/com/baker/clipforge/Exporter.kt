@@ -4,6 +4,8 @@ package com.baker.clipforge
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
@@ -20,6 +22,7 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.common.audio.SonicAudioProcessor
+import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbMatrix
@@ -47,6 +50,22 @@ fun clippedItem(clip: Clip): MediaItem = MediaItem.Builder()
             .build()
     )
     .build()
+
+fun musicItem(uri: Uri, startMs: Long): MediaItem = MediaItem.Builder()
+    .setUri(uri)
+    .setClippingConfiguration(
+        MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs).build()
+    )
+    .build()
+
+/** Decodes a picture at exactly [width] pixels wide, or null if it cannot be read. */
+fun loadBitmap(context: Context, uri: Uri, width: Int): Bitmap? = runCatching {
+    ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+        val height = (width.toLong() * info.size.height / info.size.width).toInt().coerceAtLeast(1)
+        decoder.setTargetSize(width.coerceAtLeast(1), height)
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+}.getOrNull()
 
 /** Must be used from the main thread. */
 class Exporter(private val context: Context) {
@@ -111,7 +130,7 @@ class Exporter(private val context: Context) {
                 p.outWidth, p.outHeight, Presentation.LAYOUT_SCALE_TO_FIT
             )
             if (clip.volume != 1f) audio += gain(clip.volume)
-            video += p.filter.effects()
+            video += p.colorEffects()
             if (clip.speed != 1f) {
                 audio += SonicAudioProcessor().apply { setSpeed(clip.speed) }
                 video += SpeedChangeEffect(clip.speed)
@@ -128,7 +147,7 @@ class Exporter(private val context: Context) {
         val tracks = mutableListOf(videoTrack.build())
         p.music?.let { uri ->
             val mixer = gain(p.musicVolume)
-            val song = EditedMediaItem.Builder(MediaItem.fromUri(uri))
+            val song = EditedMediaItem.Builder(musicItem(uri, p.musicStartMs))
                 .setRemoveVideo(true)
                 .setEffects(Effects(listOf<AudioProcessor>(mixer), emptyList()))
                 .build()
@@ -142,10 +161,10 @@ class Exporter(private val context: Context) {
         val frameEffects = mutableListOf<Effect>()
         // Fade first, so text stays readable through a transition.
         if (p.fades) frameEffects += fade(p)
-        if (p.texts.isNotEmpty()) {
-            val overlays: List<TextureOverlay> = p.texts.map { overlay(it, p.outWidth) }
-            frameEffects += OverlayEffect(overlays)
-        }
+        // Stickers go first so that text is drawn on top of them.
+        val overlays: List<TextureOverlay> =
+            p.stickers.mapNotNull { sticker(it, p.outWidth) } + p.texts.map { overlay(it, p.outWidth) }
+        if (overlays.isNotEmpty()) frameEffects += OverlayEffect(overlays)
         if (frameEffects.isNotEmpty()) builder.setEffects(Effects(emptyList(), frameEffects))
         return builder.build()
     }
@@ -179,6 +198,25 @@ class Exporter(private val context: Context) {
             cursor = take.startMs + length
         }
         return track.build()
+    }
+
+    private fun sticker(item: Sticker, frameWidth: Int): BitmapOverlay? {
+        val bitmap = loadBitmap(context, item.uri, (item.size * frameWidth).toInt()) ?: return null
+
+        fun settings(alpha: Float) = StaticOverlaySettings.Builder()
+            .setBackgroundFrameAnchor(item.x * 2 - 1, 1 - item.y * 2)
+            .setAlphaScale(alpha)
+            .build()
+        val shown = settings(1f)
+        val hidden = settings(0f)
+
+        return object : BitmapOverlay() {
+            override fun getBitmap(presentationTimeUs: Long) = bitmap
+            override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
+                val ms = presentationTimeUs / 1000
+                return if (ms >= item.startMs && ms <= item.endMs) shown else hidden
+            }
+        }
     }
 
     private fun gain(volume: Float) = ChannelMixingAudioProcessor().apply {

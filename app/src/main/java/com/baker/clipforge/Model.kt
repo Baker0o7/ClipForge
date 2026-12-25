@@ -39,6 +39,17 @@ data class TextItem(
     val boxed: Boolean = false,
 )
 
+/** A picture laid over the video. Position and size work as they do for [TextItem]. */
+data class Sticker(
+    val id: Long,
+    val uri: Uri,
+    val x: Float = 0.5f,
+    val y: Float = 0.5f,
+    val size: Float = 0.35f,
+    val startMs: Long = 0,
+    val endMs: Long = Long.MAX_VALUE,
+)
+
 data class Project(
     val clips: List<Clip> = emptyList(),
     val texts: List<TextItem> = emptyList(),
@@ -49,6 +60,12 @@ data class Project(
     val voices: List<Voice> = emptyList(),
     val fades: Boolean = false,
     val hd: Boolean = false,
+    val stickers: List<Sticker> = emptyList(),
+    val musicStartMs: Long = 0,
+    /** Brightness and contrast run -1..1, saturation -100..100. Zero leaves the picture alone. */
+    val brightness: Float = 0f,
+    val contrast: Float = 0f,
+    val saturation: Float = 0f,
 ) {
     val outWidth: Int get() = if (hd) 1080 else 720
     val outHeight: Int get() = if (hd) 1920 else 1280

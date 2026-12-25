@@ -3,6 +3,7 @@
 package com.baker.clipforge
 
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -25,6 +26,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,7 +48,9 @@ import androidx.media3.common.Player
 import androidx.media3.effect.Presentation
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -56,7 +62,7 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPla
     var positionMs by mutableLongStateOf(0L)
     var playing by mutableStateOf(false)
     var project = Project()
-    private var effectsKey: List<Any> = listOf(Filter.NONE, 0, false)
+    private var effectsKey: List<Any> = listOf(Filter.NONE, 0f, 0f, 0f, 0, false)
 
     fun toggle() {
         when {
@@ -90,7 +96,10 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPla
         video.setPlaybackSpeed(clip.speed)
         video.volume = if (recording || project.originalMuted) 0f else clip.volume
         music.volume = if (recording) 0f else project.musicVolume
-        val key = listOf(project.filter, clip.turns, clip.mirrored)
+        val key = listOf(
+            project.filter, project.brightness, project.contrast, project.saturation,
+            clip.turns, clip.mirrored,
+        )
         if (key != effectsKey) {
             effectsKey = key
             val transform = clip.transform()
@@ -98,7 +107,7 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPla
             val frame = if (transform.isEmpty()) emptyList() else listOf(
                 Presentation.createForWidthAndHeight(720, 1280, Presentation.LAYOUT_SCALE_TO_FIT)
             )
-            video.setVideoEffects(transform + frame + project.filter.effects())
+            video.setVideoEffects(transform + frame + project.colorEffects())
             video.seekTo(video.currentPosition) // redraws the frame while paused
         }
     }
@@ -187,15 +196,18 @@ fun rememberPreview(project: Project): PreviewState {
     }
     SideEffect { state.project = project }
 
-    LaunchedEffect(project.music) {
+    LaunchedEffect(project.music, project.musicStartMs) {
         state.music.clearMediaItems()
         project.music?.let {
-            state.music.setMediaItem(MediaItem.fromUri(it))
+            state.music.setMediaItem(musicItem(it, project.musicStartMs))
             state.music.repeatMode = Player.REPEAT_MODE_ONE
             state.music.prepare()
         }
     }
-    LaunchedEffect(project.filter, project.clips, project.originalMuted, project.musicVolume, state.recording) {
+    LaunchedEffect(
+        project.filter, project.brightness, project.contrast, project.saturation,
+        project.clips, project.originalMuted, project.musicVolume, state.recording,
+    ) {
         state.project = project
         state.applyClip()
     }
@@ -216,6 +228,8 @@ fun PreviewPane(
     onMoveText: (TextItem) -> Unit,
     onTapText: (TextItem) -> Unit,
     onTapVideo: () -> Unit,
+    onMoveSticker: (Sticker) -> Unit,
+    onTapSticker: (Sticker) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -247,6 +261,28 @@ fun PreviewPane(
             val guideColor = Color(0xFFFFD60A)
             if (guides.first) Box(Modifier.align(Alignment.Center).width(1.dp).fillMaxHeight().background(guideColor))
             if (guides.second) Box(Modifier.align(Alignment.Center).height(1.dp).fillMaxWidth().background(guideColor))
+            project.stickers
+                .filter { preview.positionMs >= it.startMs && preview.positionMs <= it.endMs }
+                .forEach { item ->
+                    key(item.id) {
+                        val context = LocalContext.current
+                        val px = (item.size * width).toInt()
+                        val image by produceState<ImageBitmap?>(null, item.uri, px) {
+                            value = withContext(Dispatchers.IO) { loadBitmap(context, item.uri, px)?.asImageBitmap() }
+                        }
+                        Movable(
+                            item.id, item.x, item.y, width, height,
+                            onMoved = { x, y -> onMoveSticker(item.copy(x = x, y = y)) },
+                            onSnap = { x, y -> guides = x to y },
+                            onTap = { onTapSticker(item) },
+                        ) { modifier ->
+                            image?.let {
+                                val dp = with(LocalDensity.current) { px.toDp() }
+                                Image(it, "Sticker", modifier.width(dp), contentScale = ContentScale.FillWidth)
+                            }
+                        }
+                    }
+                }
             project.texts
                 .filter { preview.positionMs >= it.startMs && preview.positionMs <= it.endMs }
                 .forEach { item ->
@@ -267,23 +303,47 @@ private fun TextSticker(
     onSnap: (Boolean, Boolean) -> Unit,
     onTap: () -> Unit,
 ) {
-    var x by remember(item.x) { mutableFloatStateOf(item.x) }
-    var y by remember(item.y) { mutableFloatStateOf(item.y) }
-    val current by rememberUpdatedState(item)
+    val size = with(LocalDensity.current) { (item.size * frameWidth).toSp() }
+    Movable(
+        item.id, item.x, item.y, frameWidth, frameHeight,
+        onMoved = { x, y -> onMoved(item.copy(x = x, y = y)) },
+        onSnap = onSnap,
+        onTap = onTap,
+    ) { modifier ->
+        Text(
+            item.text,
+            color = Color(item.color),
+            fontSize = size,
+            style = TextStyle(background = if (item.boxed) Color(boxColor(item.color)) else Color.Unspecified),
+            lineHeight = size * 1.2f,
+            textAlign = TextAlign.Center,
+            modifier = modifier,
+        )
+    }
+}
+
+/** Places its content by the centre point, and lets it be tapped and dragged. */
+@Composable
+private fun Movable(
+    id: Long,
+    startX: Float,
+    startY: Float,
+    frameWidth: Int,
+    frameHeight: Int,
+    onMoved: (Float, Float) -> Unit,
+    onSnap: (Boolean, Boolean) -> Unit,
+    onTap: () -> Unit,
+    content: @Composable (Modifier) -> Unit,
+) {
+    var x by remember(startX) { mutableFloatStateOf(startX) }
+    var y by remember(startY) { mutableFloatStateOf(startY) }
+    val currentMoved by rememberUpdatedState(onMoved)
+    val currentTap by rememberUpdatedState(onTap)
     val currentSnap by rememberUpdatedState(onSnap)
     val haptics = LocalHapticFeedback.current
-    val currentTap by rememberUpdatedState(onTap)
-    val currentMoved by rememberUpdatedState(onMoved)
-    val size = with(LocalDensity.current) { (item.size * frameWidth).toSp() }
 
-    Text(
-        item.text,
-        color = Color(item.color),
-        fontSize = size,
-        style = TextStyle(background = if (item.boxed) Color(boxColor(item.color)) else Color.Unspecified),
-        lineHeight = size * 1.2f,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
+    content(
+        Modifier
             .layout { measurable, constraints ->
                 val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
                 layout(constraints.maxWidth, 0) {
@@ -293,15 +353,15 @@ private fun TextSticker(
                     )
                 }
             }
-            .pointerInput(item.id) { detectTapGestures { currentTap() } }
-            .pointerInput(item.id, frameWidth, frameHeight) {
+            .pointerInput(id) { detectTapGestures { currentTap() } }
+            .pointerInput(id, frameWidth, frameHeight) {
                 // Where the finger is, before snapping, so text can be pulled off a guide again.
                 var rawX = 0f
                 var rawY = 0f
                 var snapped = false to false
                 fun finish() {
                     currentSnap(false, false)
-                    currentMoved(current.copy(x = x, y = y))
+                    currentMoved(x, y)
                 }
                 detectDragGestures(
                     onDragStart = { rawX = x; rawY = y; snapped = false to false },
@@ -320,6 +380,6 @@ private fun TextSticker(
                     x = if (now.first) 0.5f else rawX
                     y = if (now.second) 0.5f else rawY
                 }
-            },
+            }
     )
 }

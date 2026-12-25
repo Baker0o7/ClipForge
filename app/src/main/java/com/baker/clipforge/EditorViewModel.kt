@@ -51,7 +51,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             // Takes left over from deleted or undone recordings.
             val used = saved.voices.map { it.path }.toSet()
             recorder.folder.listFiles()?.filterNot { it.absolutePath in used }?.forEach { it.delete() }
-            nextId = (saved.clips.map { it.id } + saved.texts.map { it.id } + saved.voices.map { it.id }).maxOrNull()?.plus(1) ?: 1L
+            nextId = (saved.clips.map { it.id } + saved.texts.map { it.id } + saved.voices.map { it.id } + saved.stickers.map { it.id }).maxOrNull()?.plus(1) ?: 1L
         }
     }
 
@@ -92,7 +92,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setMusic(uri: Uri) {
         drafts.keepAccess(uri)
-        edit { it.copy(music = uri) }
+        edit { it.copy(music = uri, musicStartMs = 0) }
+    }
+
+    fun addSticker(uri: Uri, atMs: Long) {
+        drafts.keepAccess(uri)
+        val sticker = Sticker(newId(), uri, startMs = atMs)
+        edit { it.copy(stickers = it.stickers + sticker) }
     }
 
     /** Clears the timeline. Undo brings it back. */

@@ -27,6 +27,15 @@ class Drafts(private val context: Context) {
             .put("musicVolume", p.musicVolume.toDouble())
             .put("fades", p.fades)
             .put("hd", p.hd)
+            .put("musicStartMs", p.musicStartMs)
+            .put("brightness", p.brightness.toDouble())
+            .put("contrast", p.contrast.toDouble())
+            .put("saturation", p.saturation.toDouble())
+            .put("stickers", JSONArray(p.stickers.map {
+                JSONObject().put("id", it.id).put("uri", it.uri.toString())
+                    .put("x", it.x.toDouble()).put("y", it.y.toDouble()).put("size", it.size.toDouble())
+                    .put("startMs", it.startMs).put("endMs", it.endMs)
+            }))
             .put("voices", JSONArray(p.voices.map {
                 JSONObject().put("id", it.id).put("path", it.path)
                     .put("startMs", it.startMs).put("durationMs", it.durationMs)
@@ -76,6 +85,17 @@ class Drafts(private val context: Context) {
             // Missing from drafts saved by earlier versions.
             fades = json.optBoolean("fades"),
             hd = json.optBoolean("hd"),
+            musicStartMs = json.optLong("musicStartMs"),
+            brightness = json.optDouble("brightness", 0.0).toFloat(),
+            contrast = json.optDouble("contrast", 0.0).toFloat(),
+            saturation = json.optDouble("saturation", 0.0).toFloat(),
+            stickers = json.optJSONArray("stickers")?.objects().orEmpty().map {
+                Sticker(
+                    it.getLong("id"), Uri.parse(it.getString("uri")), it.getDouble("x").toFloat(),
+                    it.getDouble("y").toFloat(), it.getDouble("size").toFloat(),
+                    it.getLong("startMs"), it.getLong("endMs"),
+                )
+            }.filter { readable(it.uri) },
             voices = json.optJSONArray("voices")?.objects().orEmpty().map {
                 Voice(it.getLong("id"), it.getString("path"), it.getLong("startMs"), it.getLong("durationMs"))
             }.filter { File(it.path).exists() },

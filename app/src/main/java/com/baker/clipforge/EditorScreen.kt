@@ -3,6 +3,13 @@
 package com.baker.clipforge
 
 import android.Manifest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import android.net.Uri
+import android.media.MediaMetadataRetriever
+import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -60,7 +67,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 
-private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, SOUND }
+private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, ADJUST, SOUND }
 
 @Composable
 fun EditorScreen(vm: EditorViewModel) {
@@ -69,6 +76,7 @@ fun EditorScreen(vm: EditorViewModel) {
     val preview = rememberPreview(project)
     var panel by remember { mutableStateOf(Panel.NONE) }
     var editingText by remember { mutableStateOf<TextItem?>(null) }
+    var editingStickerId by remember { mutableStateOf<Long?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     val pickVideos = rememberLauncherForActivityResult(
@@ -77,6 +85,10 @@ fun EditorScreen(vm: EditorViewModel) {
     val pickMusic = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.setMusic(uri)
     }
+    val pickSticker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.addSticker(uri, preview.positionMs)
+    }
+    fun addSticker() = pickSticker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     fun addVideos() = pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
 
     fun record() {
@@ -167,6 +179,8 @@ fun EditorScreen(vm: EditorViewModel) {
             onMoveText = { moved -> vm.edit { p -> p.copy(texts = p.texts.map { if (it.id == moved.id) moved else it }) } },
             onTapText = { preview.video.pause(); editingText = it },
             onTapVideo = { preview.toggle() },
+            onMoveSticker = { moved -> vm.edit { p -> p.copy(stickers = p.stickers.map { if (it.id == moved.id) moved else it }) } },
+            onTapSticker = { preview.video.pause(); editingStickerId = it.id },
             modifier = Modifier.weight(1f).fillMaxWidth(),
         )
 
@@ -195,6 +209,7 @@ fun EditorScreen(vm: EditorViewModel) {
                 }
             },
             onText = { preview.video.pause(); editingText = it },
+            onSticker = { preview.video.pause(); editingStickerId = it.id },
         )
 
         if (panel != Panel.NONE) PanelSheet(panel.title, { panel = Panel.NONE }) {
@@ -211,6 +226,12 @@ fun EditorScreen(vm: EditorViewModel) {
                 Panel.FILTER -> Chips(Filter.entries, { it.label }, project.filter) { f ->
                     vm.edit { it.copy(filter = f) }
                 }
+                Panel.ADJUST -> Column {
+                    AdjustSlider("Brightness", project.brightness, 0.5f) { v -> vm.edit { it.copy(brightness = v) } }
+                    AdjustSlider("Contrast", project.contrast, 0.5f) { v -> vm.edit { it.copy(contrast = v) } }
+                    AdjustSlider("Saturation", project.saturation, 60f) { v -> vm.edit { it.copy(saturation = v) } }
+                    TextButton({ vm.edit { it.copy(brightness = 0f, contrast = 0f, saturation = 0f) } }) { Text("Reset") }
+                }
                 Panel.SOUND -> Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Original sound", Modifier.weight(1f))
@@ -218,6 +239,7 @@ fun EditorScreen(vm: EditorViewModel) {
                     }
                     if (project.music != null) {
                         VolumeSlider("Music", project.musicVolume) { v -> vm.edit { it.copy(musicVolume = v) } }
+                        SongStart(project.music, project.musicStartMs) { ms -> vm.edit { it.copy(musicStartMs = ms) } }
                         TextButton({ vm.edit { it.copy(music = null) } }) { Text("Remove music") }
                     }
                     if (project.voices.isNotEmpty()) {
@@ -234,10 +256,12 @@ fun EditorScreen(vm: EditorViewModel) {
                 if (clip == null) {
                     Tool(Icons.Rounded.ContentCut, "Split") { split() }
                     Tool(Icons.Rounded.TextFields, "Text") { newText() }
+                    Tool(Icons.Rounded.AddPhotoAlternate, "Sticker") { addSticker() }
                     Tool(Icons.Rounded.MusicNote, "Music") { pickMusic.launch(arrayOf("audio/*")) }
                     Tool(Icons.Rounded.Mic, "Voiceover") { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Sound", panel == Panel.SOUND) { toggle(Panel.SOUND) }
                     Tool(Icons.Rounded.FilterVintage, "Filters", panel == Panel.FILTER) { toggle(Panel.FILTER) }
+                    Tool(Icons.Rounded.Tune, "Adjust", panel == Panel.ADJUST) { toggle(Panel.ADJUST) }
                     Tool(Icons.Rounded.Gradient, "Fades", project.fades) { vm.edit { it.copy(fades = !it.fades) } }
                 } else {
                     Tool(Icons.Rounded.KeyboardArrowDown, "Done") { vm.selectedId = null }
@@ -265,6 +289,21 @@ fun EditorScreen(vm: EditorViewModel) {
                 TextButton({ confirmNew = false; preview.video.pause(); vm.newProject() }) { Text("Start new") }
             },
             dismissButton = { TextButton({ confirmNew = false }) { Text("Keep editing") } },
+        )
+    }
+
+    project.stickers.find { it.id == editingStickerId }?.let { sticker ->
+        StickerSheet(
+            sticker, project.durationMs,
+            onDismiss = { editingStickerId = null },
+            onSave = { saved ->
+                vm.edit { p -> p.copy(stickers = p.stickers.map { if (it.id == saved.id) saved else it }) }
+                editingStickerId = null
+            },
+            onDelete = {
+                vm.edit { p -> p.copy(stickers = p.stickers.filterNot { it.id == sticker.id }) }
+                editingStickerId = null
+            },
         )
     }
 
@@ -342,6 +381,7 @@ private val Panel.title: String
         Panel.SPEED -> "Speed"
         Panel.CLIP_VOLUME -> "Clip volume"
         Panel.FILTER -> "Filters"
+        Panel.ADJUST -> "Adjust"
         Panel.SOUND -> "Sound"
         Panel.NONE -> ""
     }
@@ -401,6 +441,74 @@ private fun VolumeSlider(label: String, value: Float, onSet: (Float) -> Unit) {
     var volume by remember(value) { mutableFloatStateOf(value) }
     Text("$label: ${(volume * 100).toInt()}%")
     Slider(volume, { volume = it }, onValueChangeFinished = { onSet(volume) })
+}
+
+@Composable
+private fun AdjustSlider(label: String, value: Float, limit: Float, onSet: (Float) -> Unit) {
+    var current by remember(value) { mutableFloatStateOf(value) }
+    Text("$label: ${(current / limit * 100).toInt()}")
+    Slider(current, { current = it }, valueRange = -limit..limit, onValueChangeFinished = { onSet(current) })
+}
+
+@Composable
+private fun SongStart(song: Uri, startMs: Long, onSet: (Long) -> Unit) {
+    val context = LocalContext.current
+    val length by produceState(0L, song) {
+        value = withContext(Dispatchers.IO) { songLength(context, song) }
+    }
+    if (length <= 1000) return
+    var start by remember(startMs, song) { mutableFloatStateOf(startMs.toFloat()) }
+    Text("Song starts at ${time(start.toLong())}")
+    Slider(
+        start, { start = it },
+        valueRange = 0f..(length - 1000).toFloat(),
+        onValueChangeFinished = { onSet(start.toLong()) },
+    )
+}
+
+private fun songLength(context: Context, uri: Uri): Long {
+    val r = MediaMetadataRetriever()
+    return try {
+        r.setDataSource(context, uri)
+        r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0
+    } catch (e: Exception) {
+        0
+    } finally {
+        r.release()
+    }
+}
+
+@Composable
+private fun StickerSheet(
+    item: Sticker,
+    durationMs: Long,
+    onDismiss: () -> Unit,
+    onSave: (Sticker) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var size by remember { mutableFloatStateOf(item.size) }
+    val total = durationMs.coerceAtLeast(1).toFloat()
+    var range by remember {
+        mutableStateOf(item.startMs.toFloat().coerceIn(0f, total)..item.endMs.toFloat().coerceIn(0f, total))
+    }
+    ModalBottomSheet(onDismiss) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onDelete) { Text("Delete") }
+                Spacer(Modifier.weight(1f))
+                Button({
+                    onSave(item.copy(
+                        size = size, startMs = range.start.toLong(),
+                        endMs = if (range.endInclusive >= total) Long.MAX_VALUE else range.endInclusive.toLong(),
+                    ))
+                }) { Text("Done") }
+            }
+            Text("Size")
+            Slider(size, { size = it }, valueRange = 0.1f..1f)
+            Text("Visible ${time(range.start.toLong())} to ${time(range.endInclusive.toLong())}")
+            RangeSlider(range, { range = it }, valueRange = 0f..total)
+        }
+    }
 }
 
 @Composable

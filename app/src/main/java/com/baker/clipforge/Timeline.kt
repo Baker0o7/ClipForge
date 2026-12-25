@@ -53,6 +53,7 @@ fun Timeline(
     selectedId: Long?,
     onSelect: (Long?) -> Unit,
     onText: (TextItem) -> Unit,
+    onSticker: (Sticker) -> Unit,
 ) {
     val scroll = rememberScrollState()
     var zoom by rememberSaveable { mutableFloatStateOf(DEFAULT_ZOOM) }
@@ -78,7 +79,7 @@ fun Timeline(
 
     CompositionLocalProvider(LocalZoom provides zoom) {
     BoxWithConstraints(
-        Modifier.fillMaxWidth().height(130.dp).pointerInput(Unit) {
+        Modifier.fillMaxWidth().height(156.dp).pointerInput(Unit) {
             // Two fingers zoom. Watched on the way down so the scroll does not claim them.
             awaitEachGesture {
                 do {
@@ -109,6 +110,11 @@ fun Timeline(
                 Track(project.durationMs) {
                     project.texts.forEach {
                         Bar(it.startMs, minOf(it.endMs, project.durationMs), it.text, Color(0xFF7C4DFF)) { onText(it) }
+                    }
+                }
+                Track(project.durationMs) {
+                    project.stickers.forEach {
+                        Bar(it.startMs, minOf(it.endMs, project.durationMs), "Sticker", Color(0xFFD81B60)) { onSticker(it) }
                     }
                 }
                 Track(project.durationMs) {
