@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -563,6 +564,7 @@ private fun TextDialog(
     var size by remember { mutableFloatStateOf(item.size) }
     var boxed by remember { mutableStateOf(item.boxed) }
     var anim by remember { mutableStateOf(item.anim) }
+    var font by remember { mutableStateOf(item.font) }
     val total = durationMs.coerceAtLeast(1).toFloat()
     var range by remember {
         mutableStateOf(item.startMs.toFloat().coerceIn(0f, total)..item.endMs.toFloat().coerceIn(0f, total))
@@ -576,7 +578,7 @@ private fun TextDialog(
                 Spacer(Modifier.weight(1f))
                 Button(
                     {
-                        onSave(item.copy(text = text.trim(), color = color, size = size, boxed = boxed, anim = anim,
+                        onSave(item.copy(text = text.trim(), color = color, size = size, boxed = boxed, anim = anim, font = font,
                             startMs = range.start.toLong(), endMs = if (range.endInclusive >= total) Long.MAX_VALUE else range.endInclusive.toLong()))
                     },
                     enabled = text.isNotBlank(),
@@ -595,6 +597,16 @@ private fun TextDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Background box", Modifier.weight(1f))
                 Switch(boxed, { boxed = it })
+            }
+            Text("Font")
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                TextFont.entries.forEach {
+                    FilterChip(
+                        font == it, { font = it },
+                        { Text(it.label, fontFamily = FontFamily(it.typeface)) },
+                        Modifier.padding(end = 6.dp),
+                    )
+                }
             }
             Text("Animation")
             Chips(TextAnim.entries, { it.label }, anim) { anim = it }

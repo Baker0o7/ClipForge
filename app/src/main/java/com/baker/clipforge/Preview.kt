@@ -37,6 +37,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
@@ -318,6 +319,7 @@ private fun TextSticker(
             item.text,
             color = Color(item.color),
             fontSize = size,
+            fontFamily = FontFamily(item.font.typeface),
             style = TextStyle(background = if (item.boxed) Color(boxColor(item.color)) else Color.Unspecified),
             lineHeight = size * 1.2f,
             textAlign = TextAlign.Center,

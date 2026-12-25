@@ -5,15 +5,18 @@ package com.baker.clipforge
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.text.SpannableString
 import android.text.Spanned
-import android.text.style.AbsoluteSizeSpan
 import android.text.style.BackgroundColorSpan
-import android.text.style.ForegroundColorSpan
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -28,7 +31,6 @@ import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbMatrix
 import androidx.media3.effect.SpeedChangeEffect
 import androidx.media3.effect.StaticOverlaySettings
-import androidx.media3.effect.TextOverlay
 import androidx.media3.effect.TextureOverlay
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -39,6 +41,7 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import java.io.File
+import kotlin.math.ceil
 import kotlin.concurrent.thread
 
 fun clippedItem(clip: Clip): MediaItem = MediaItem.Builder()
@@ -227,12 +230,8 @@ class Exporter(private val context: Context) {
         }
     }
 
-    private fun overlay(item: TextItem, frameWidth: Int): TextOverlay {
-        val span = SpannableString(item.text)
-        val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        span.setSpan(ForegroundColorSpan(item.color), 0, span.length, flags)
-        span.setSpan(AbsoluteSizeSpan((item.size * frameWidth).toInt()), 0, span.length, flags)
-        if (item.boxed) span.setSpan(BackgroundColorSpan(boxColor(item.color)), 0, span.length, flags)
+    private fun overlay(item: TextItem, frameWidth: Int): BitmapOverlay {
+        val bitmap = textBitmap(item, frameWidth)
 
         fun settings(pose: Pose) = StaticOverlaySettings.Builder()
             .setBackgroundFrameAnchor(item.x * 2 - 1, 1 - (item.y + pose.rise) * 2)
@@ -242,8 +241,8 @@ class Exporter(private val context: Context) {
         val still = settings(Pose())
         val hidden = settings(Pose(alpha = 0f))
 
-        return object : TextOverlay() {
-            override fun getText(presentationTimeUs: Long) = span
+        return object : BitmapOverlay() {
+            override fun getBitmap(presentationTimeUs: Long) = bitmap
             override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
                 val ms = presentationTimeUs / 1000
                 if (ms < item.startMs || ms > item.endMs) return hidden
@@ -251,6 +250,31 @@ class Exporter(private val context: Context) {
                 return if (pose == Pose()) still else settings(pose)
             }
         }
+    }
+
+    /**
+     * Drawn here rather than with Media3's TextOverlay, which measures text before applying its
+     * size and font and so wraps large or wide lettering in the wrong places.
+     */
+    private fun textBitmap(item: TextItem, frameWidth: Int): Bitmap {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = item.color
+            textSize = item.size * frameWidth
+            typeface = item.font.typeface
+        }
+        val span = SpannableString(item.text)
+        if (item.boxed) {
+            span.setSpan(
+                BackgroundColorSpan(boxColor(item.color)), 0, span.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        val width = ceil(Layout.getDesiredWidth(span, paint)).toInt().coerceIn(1, frameWidth)
+        val layout = StaticLayout.Builder.obtain(span, 0, span.length, paint, width)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .build()
+        val bitmap = Bitmap.createBitmap(width, layout.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        layout.draw(Canvas(bitmap))
+        return bitmap
     }
 
     private fun saveToGallery(file: File): Uri {

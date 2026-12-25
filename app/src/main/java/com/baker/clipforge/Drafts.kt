@@ -49,7 +49,7 @@ class Drafts(private val context: Context) {
             .put("texts", JSONArray(p.texts.map {
                 JSONObject().put("id", it.id).put("text", it.text).put("color", it.color)
                     .put("size", it.size.toDouble()).put("x", it.x.toDouble()).put("y", it.y.toDouble())
-                    .put("startMs", it.startMs).put("endMs", it.endMs).put("boxed", it.boxed).put("anim", it.anim.name)
+                    .put("startMs", it.startMs).put("endMs", it.endMs).put("boxed", it.boxed).put("anim", it.anim.name).put("font", it.font.name)
             }))
         val stream = runCatching { file.startWrite() }.getOrNull() ?: return
         try {
@@ -77,6 +77,7 @@ class Drafts(private val context: Context) {
                     it.getDouble("size").toFloat(), it.getDouble("x").toFloat(),
                     it.getDouble("y").toFloat(), it.getLong("startMs"), it.getLong("endMs"), it.optBoolean("boxed"),
                     runCatching { TextAnim.valueOf(it.optString("anim")) }.getOrDefault(TextAnim.NONE),
+                    runCatching { TextFont.valueOf(it.optString("font")) }.getOrDefault(TextFont.CLASSIC),
                 )
             },
             filter = Filter.valueOf(json.getString("filter")),

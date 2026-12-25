@@ -1,5 +1,6 @@
 package com.baker.clipforge
 
+import android.graphics.Typeface
 import android.net.Uri
 
 const val MIN_CLIP_MS = 300L
@@ -40,6 +41,7 @@ data class TextItem(
     val endMs: Long = Long.MAX_VALUE,
     val boxed: Boolean = false,
     val anim: TextAnim = TextAnim.NONE,
+    val font: TextFont = TextFont.CLASSIC,
 )
 
 /** A picture laid over the video. Position and size work as they do for [TextItem]. */
@@ -116,4 +118,22 @@ fun TextItem.poseAt(ms: Long): Pose {
         TextAnim.POP -> Pose(alpha = t, scale = 0.4f + 0.6f * eased)
         TextAnim.RISE -> Pose(alpha = t, rise = 0.08f * (1 - eased))
     }
+}
+
+/** Fonts that ship with Android. Some phone makers swap in their own look for a few of these. */
+enum class TextFont(val label: String, private val family: String, private val style: Int = Typeface.NORMAL) {
+    CLASSIC("Classic", "sans-serif"),
+    BOLD("Bold", "sans-serif", Typeface.BOLD),
+    HEAVY("Heavy", "sans-serif-black"),
+    THIN("Thin", "sans-serif-thin"),
+    CONDENSED("Tall", "sans-serif-condensed", Typeface.BOLD),
+    SERIF("Serif", "serif"),
+    ELEGANT("Elegant", "serif", Typeface.ITALIC),
+    TYPEWRITER("Typewriter", "serif-monospace"),
+    MONO("Mono", "monospace"),
+    HANDWRITING("Script", "cursive", Typeface.BOLD),
+    CASUAL("Casual", "casual"),
+    CAPS("Caps", "sans-serif-smallcaps");
+
+    val typeface: Typeface by lazy { Typeface.create(family, style) }
 }
