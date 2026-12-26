@@ -64,7 +64,7 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPla
     var positionMs by mutableLongStateOf(0L)
     var playing by mutableStateOf(false)
     var project = Project()
-    private var effectsKey: List<Any> = listOf(Filter.NONE, 0f, 0f, 0f, 0, false, false)
+    private var effectsKey: List<Any> = listOf(Filter.NONE, 0f, 0f, 0f, false, 0, false, false)
 
     fun toggle() {
         when {
@@ -100,7 +100,7 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPla
         music.volume = if (recording) 0f else project.musicVolume
         val key = listOf(
             project.filter, project.brightness, project.contrast, project.saturation,
-            clip.turns, clip.mirrored, clip.fill,
+            project.enhance, clip.turns, clip.mirrored, clip.fill,
         )
         if (key != effectsKey) {
             effectsKey = key
@@ -207,7 +207,7 @@ fun rememberPreview(project: Project): PreviewState {
         }
     }
     LaunchedEffect(
-        project.filter, project.brightness, project.contrast, project.saturation,
+        project.filter, project.brightness, project.contrast, project.saturation, project.enhance,
         project.clips, project.originalMuted, project.musicVolume, state.recording,
     ) {
         state.project = project

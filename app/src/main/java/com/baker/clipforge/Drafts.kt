@@ -32,10 +32,10 @@ class Drafts(private val context: Context) {
 
     fun delete(id: Long) = fileFor(id).delete()
 
-    /** Voice takes used by any draft, or null if one could not be read and so nothing is safe to remove. */
-    fun voicePaths(): Set<String>? {
+    /** Voice takes and steadied videos used by any draft, or null if one could not be read and so nothing is safe to remove. */
+    fun usedFiles(): Set<String>? {
         val all = ids().map { load(it) ?: return null }
-        return all.flatMap { p -> p.voices.map { it.path } }.toSet()
+        return all.flatMap { p -> p.voices.map { it.path } + p.clips.mapNotNull { it.uri.path } }.toSet()
     }
 
     /** Without this, access to a picked file is lost when the app process dies. */
@@ -54,6 +54,7 @@ class Drafts(private val context: Context) {
             .put("musicVolume", p.musicVolume.toDouble())
             .put("fades", p.fades)
             .put("hd", p.hd)
+            .put("enhance", p.enhance)
             .put("musicStartMs", p.musicStartMs)
             .put("brightness", p.brightness.toDouble())
             .put("contrast", p.contrast.toDouble())
@@ -114,6 +115,7 @@ class Drafts(private val context: Context) {
             // Missing from drafts saved by earlier versions.
             fades = json.optBoolean("fades"),
             hd = json.optBoolean("hd"),
+            enhance = json.optBoolean("enhance"),
             musicStartMs = json.optLong("musicStartMs"),
             brightness = json.optDouble("brightness", 0.0).toFloat(),
             contrast = json.optDouble("contrast", 0.0).toFloat(),

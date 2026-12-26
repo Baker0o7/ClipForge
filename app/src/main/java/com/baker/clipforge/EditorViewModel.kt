@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -41,6 +42,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private val drafts = Drafts(app)
     private val recorder = Recorder(app)
+    private val stabilizer = Stabilizer(app)
+    private var steadying: Job? = null
+    /** Percent done while a clip is being stabilised, otherwise null. */
+    var stabilizing by mutableStateOf<Int?>(null)
+        private set
     private var recordingFrom = 0L
     var recording by mutableStateOf(false)
         private set
@@ -52,9 +58,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
-        // Takes left over from deleted or undone recordings.
-        drafts.voicePaths()?.let { used ->
-            recorder.folder.listFiles()?.filterNot { it.absolutePath in used }?.forEach { it.delete() }
+        // Files left over from deleted drafts and undone edits.
+        drafts.usedFiles()?.let { used ->
+            val kept = recorder.folder.listFiles().orEmpty() + stabilizer.folder.listFiles().orEmpty()
+            kept.filterNot { it.absolutePath in used }.forEach { it.delete() }
         }
         draftList = drafts.list()
     }
@@ -240,6 +247,36 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val copy = project.clips[i].copy(id = newId())
         edit { p -> p.copy(clips = p.clips.toMutableList().apply { add(i + 1, copy) }) }
         selectedId = copy.id
+    }
+
+    fun stabilizeSelected() {
+        val clip = selected ?: return
+        if (stabilizing != null) return
+        stabilizing = 0
+        steadying = viewModelScope.launch {
+            try {
+                val file = stabilizer.run(clip) { stabilizing = it }
+                val ms = withContext(Dispatchers.IO) { durationOf(Uri.fromFile(file)) }
+                    ?: error("The stabilised video could not be read")
+                edit { p ->
+                    p.copy(clips = p.clips.map {
+                        if (it.id != clip.id) it
+                        else it.copy(uri = Uri.fromFile(file), sourceMs = ms, startMs = 0, endMs = ms)
+                    })
+                }
+                message = "Clip stabilised. Undo to compare."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Could not stabilise: ${e.message}"
+            } finally {
+                stabilizing = null
+            }
+        }
+    }
+
+    fun cancelStabilizing() {
+        steadying?.cancel()
     }
 
     fun startRecording(atMs: Long): Boolean {

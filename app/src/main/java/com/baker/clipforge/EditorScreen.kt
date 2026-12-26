@@ -3,6 +3,8 @@
 package com.baker.clipforge
 
 import android.Manifest
+import androidx.compose.material.icons.rounded.Hd
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.SwapHoriz
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.rounded.AspectRatio
@@ -162,8 +164,8 @@ fun EditorScreen(vm: EditorViewModel) {
         }
     }
     val view = LocalView.current
-    DisposableEffect(vm.exporting) {
-        view.keepScreenOn = vm.exporting
+    DisposableEffect(vm.exporting, vm.stabilizing != null) {
+        view.keepScreenOn = vm.exporting || vm.stabilizing != null
         onDispose { view.keepScreenOn = false }
     }
 
@@ -286,12 +288,17 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.Mic, "Voiceover") { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Sound", panel == Panel.SOUND) { toggle(Panel.SOUND) }
                     Tool(Icons.Rounded.FilterVintage, "Filters", panel == Panel.FILTER) { toggle(Panel.FILTER) }
+                    Tool(Icons.Rounded.Hd, "Enhance", project.enhance) {
+                        // Turning it on also selects 1080p; the export sheet can still change that.
+                        vm.edit { it.copy(enhance = !it.enhance, hd = it.hd || !it.enhance) }
+                    }
                     Tool(Icons.Rounded.Tune, "Adjust", panel == Panel.ADJUST) { toggle(Panel.ADJUST) }
                     Tool(Icons.Rounded.Gradient, "Fades", project.fades) { vm.edit { it.copy(fades = !it.fades) } }
                 } else {
                     Tool(Icons.Rounded.KeyboardArrowDown, "Done") { vm.selectedId = null }
                     Tool(Icons.Rounded.ContentCut, "Split") { split() }
                     Tool(Icons.Rounded.Crop, "Trim", panel == Panel.TRIM) { toggle(Panel.TRIM) }
+                    Tool(Icons.Rounded.Vibration, "Stabilize") { preview.video.pause(); vm.stabilizeSelected() }
                     Tool(Icons.Rounded.Speed, "Speed", panel == Panel.SPEED) { toggle(Panel.SPEED) }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", panel == Panel.CLIP_VOLUME) { toggle(Panel.CLIP_VOLUME) }
                     Tool(Icons.Rounded.RotateRight, "Rotate") { vm.updateSelected { it.copy(turns = (it.turns + 1) % 4) } }
@@ -339,6 +346,15 @@ fun EditorScreen(vm: EditorViewModel) {
             }
             Button({ choosingExport = false; vm.export() }, Modifier.fillMaxWidth()) { Text("Save to gallery") }
         }
+    }
+
+    vm.stabilizing?.let { percent ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Stabilizing $percent%") },
+            text = { LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth()) },
+            confirmButton = { TextButton({ vm.cancelStabilizing() }) { Text("Cancel") } },
+        )
     }
 
     if (vm.importing) {

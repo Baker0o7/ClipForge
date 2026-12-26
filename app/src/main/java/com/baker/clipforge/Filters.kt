@@ -81,6 +81,11 @@ fun Project.colorEffects(): List<Effect> = buildList {
     if (brightness != 0f) add(Brightness(brightness))
     if (contrast != 0f) add(Contrast(contrast))
     if (saturation != 0f) add(HslAdjustment.Builder().adjustSaturation(saturation).build())
+    if (enhance) {
+        add(Contrast(0.06f))
+        add(HslAdjustment.Builder().adjustSaturation(8f).build())
+        add(Sharpen(0.6f))
+    }
 }
 
 /** How a clip's picture is placed in the output frame. */

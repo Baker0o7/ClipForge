@@ -71,6 +71,8 @@ data class Project(
     val brightness: Float = 0f,
     val contrast: Float = 0f,
     val saturation: Float = 0f,
+    /** Sharpening plus a small lift to contrast and colour. */
+    val enhance: Boolean = false,
 ) {
     val outWidth: Int get() = if (hd) 1080 else 720
     val outHeight: Int get() = if (hd) 1920 else 1280
