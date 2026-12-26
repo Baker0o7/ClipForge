@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Runs on the CI runner while the emulator is up. Results go to ./report.
+set -x
+mkdir -p report
+gradle :app:installDebug :app:installDebugAndroidTest --stacktrace || exit 1
+adb logcat -c
+adb shell am instrument -w com.baker.clipforge.test/androidx.test.runner.AndroidJUnitRunner | tee report/result.txt
+adb logcat -d -v brief '*:E' SmokeTest:I | tail -n 400 > report/errors.txt
+adb pull /sdcard/Android/data/com.baker.clipforge/files/shots report/ || true
+# One frame from the middle of the exported video, to compare with the preview.
+if [ -f report/shots/export.mp4 ]; then
+  ffprobe -v error -show_entries stream=codec_type,width,height,duration -of compact report/shots/export.mp4 > report/export.txt
+  ffmpeg -v error -ss 1 -i report/shots/export.mp4 -frames:v 1 report/shots/7-export-frame.png
+  rm report/shots/export.mp4
+fi
+grep -q "^OK (" report/result.txt
