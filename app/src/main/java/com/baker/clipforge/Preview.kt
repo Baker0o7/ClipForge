@@ -3,6 +3,7 @@
 package com.baker.clipforge
 
 import android.net.Uri
+import android.view.LayoutInflater
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -235,7 +236,10 @@ fun PreviewPane(
             val height = constraints.maxHeight
             val currentTapVideo by rememberUpdatedState(onTapVideo)
             AndroidView(
-                factory = { PlayerView(it).apply { useController = false; player = preview.video } },
+                factory = {
+                    (LayoutInflater.from(it).inflate(R.layout.player, null) as PlayerView)
+                        .apply { player = preview.video }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
             val dim = 1f - project.brightnessAt(preview.positionMs)
