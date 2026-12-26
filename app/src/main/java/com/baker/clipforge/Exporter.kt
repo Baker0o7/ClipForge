@@ -11,6 +11,7 @@ import android.media.MediaMetadataRetriever
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.util.Log
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Environment
@@ -113,6 +114,7 @@ class Exporter(private val context: Context) {
                 ) {
                     transformer = null
                     file.delete()
+                    Log.e("ClipForge", "Export failed", exportException)
                     onFailed("${exportException.errorCodeName}: ${exportException.message}")
                 }
             })
@@ -120,6 +122,7 @@ class Exporter(private val context: Context) {
         transformer = t
         runCatching { t.start(compose(project), file.absolutePath) }
             .onFailure {
+                Log.e("ClipForge", "Export could not start", it)
                 transformer = null
                 onFailed(it.message ?: "Export failed to start")
             }
