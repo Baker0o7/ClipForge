@@ -64,7 +64,7 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPla
     var positionMs by mutableLongStateOf(0L)
     var playing by mutableStateOf(false)
     var project = Project()
-    private var effectsKey: List<Any> = listOf(Filter.NONE, 0f, 0f, 0f, false, 0, false, false)
+    private var effectsKey: List<Any> = listOf(Filter.NONE, 0f, 0f, 0f, false, 0, false, false, Ratio.TALL)
 
     fun toggle() {
         when {
@@ -100,14 +100,14 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPla
         music.volume = if (recording) 0f else project.musicVolume
         val key = listOf(
             project.filter, project.brightness, project.contrast, project.saturation,
-            project.enhance, clip.turns, clip.mirrored, clip.fill,
+            project.enhance, clip.turns, clip.mirrored, clip.fill, project.ratio,
         )
         if (key != effectsKey) {
             effectsKey = key
             val transform = clip.transform()
             // A turned clip is letterboxed here the same way the export does it.
             val frame = if (transform.isEmpty() && !clip.fill) emptyList() else listOf(
-                Presentation.createForWidthAndHeight(720, 1280, clip.layout)
+                Presentation.createForWidthAndHeight(project.ratio.width, project.ratio.height, clip.layout)
             )
             video.setVideoEffects(transform + frame + project.colorEffects())
             video.seekTo(video.currentPosition) // redraws the frame while paused
@@ -207,7 +207,7 @@ fun rememberPreview(project: Project): PreviewState {
         }
     }
     LaunchedEffect(
-        project.filter, project.brightness, project.contrast, project.saturation, project.enhance,
+        project.filter, project.brightness, project.contrast, project.saturation, project.enhance, project.ratio,
         project.clips, project.originalMuted, project.musicVolume, state.recording,
     ) {
         state.project = project
@@ -235,7 +235,7 @@ fun PreviewPane(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
-        BoxWithConstraints(Modifier.aspectRatio(9f / 16f).background(Color.Black)) {
+        BoxWithConstraints(Modifier.aspectRatio(project.ratio.width.toFloat() / project.ratio.height).background(Color.Black)) {
             val width = constraints.maxWidth
             val height = constraints.maxHeight
             val currentTapVideo by rememberUpdatedState(onTapVideo)
@@ -268,7 +268,7 @@ fun PreviewPane(
                 .forEach { item ->
                     key(item.id) {
                         val context = LocalContext.current
-                        val px = (item.size * width).toInt()
+                        val px = (item.size * minOf(width, height)).toInt()
                         val image by produceState<ImageBitmap?>(null, item.uri, px) {
                             value = withContext(Dispatchers.IO) { loadBitmap(context, item.uri, px)?.asImageBitmap() }
                         }
@@ -308,7 +308,7 @@ private fun TextSticker(
     onSnap: (Boolean, Boolean) -> Unit,
     onTap: () -> Unit,
 ) {
-    val size = with(LocalDensity.current) { (item.size * frameWidth).toSp() }
+    val size = with(LocalDensity.current) { (item.size * minOf(frameWidth, frameHeight)).toSp() }
     Movable(
         item.id, item.x, item.y, frameWidth, frameHeight,
         onMoved = { x, y -> onMoved(item.copy(x = x, y = y)) },

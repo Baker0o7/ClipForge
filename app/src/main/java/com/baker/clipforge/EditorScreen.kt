@@ -73,7 +73,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 
-private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, ADJUST, SOUND }
+private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, ADJUST, SOUND, RATIO }
 
 @Composable
 fun EditorScreen(vm: EditorViewModel) {
@@ -250,6 +250,9 @@ fun EditorScreen(vm: EditorViewModel) {
                 Panel.FILTER -> Chips(Filter.entries, { it.label }, project.filter) { f ->
                     vm.edit { it.copy(filter = f) }
                 }
+                Panel.RATIO -> Chips(Ratio.entries, { it.label }, project.ratio) { r ->
+                    vm.edit { it.copy(ratio = r) }
+                }
                 Panel.ADJUST -> Column {
                     AdjustSlider("Brightness", project.brightness, 0.5f) { v -> vm.edit { it.copy(brightness = v) } }
                     AdjustSlider("Contrast", project.contrast, 0.5f) { v -> vm.edit { it.copy(contrast = v) } }
@@ -282,6 +285,7 @@ fun EditorScreen(vm: EditorViewModel) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                 if (clip == null) {
                     Tool(Icons.Rounded.ContentCut, "Split") { split() }
+                    Tool(Icons.Rounded.AspectRatio, "Ratio", panel == Panel.RATIO) { toggle(Panel.RATIO) }
                     Tool(Icons.Rounded.TextFields, "Text") { newText() }
                     Tool(Icons.Rounded.AddPhotoAlternate, "Sticker") { addSticker() }
                     Tool(Icons.Rounded.MusicNote, "Music") { pickMusic.launch(arrayOf("audio/*")) }
@@ -335,7 +339,7 @@ fun EditorScreen(vm: EditorViewModel) {
     if (choosingExport) ModalBottomSheet({ choosingExport = false }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Text("Export video", style = MaterialTheme.typography.titleLarge)
-            Text("${time(project.durationMs)} · MP4 · 9:16", color = Color.Gray)
+            Text("${time(project.durationMs)} · MP4 · ${project.ratio.label}", color = Color.Gray)
             Row(Modifier.padding(vertical = 12.dp)) {
                 listOf(false to "720p · smaller file", true to "1080p · sharper").forEach { (hd, label) ->
                     FilterChip(
@@ -416,6 +420,7 @@ private val Panel.title: String
         Panel.CLIP_VOLUME -> "Clip volume"
         Panel.FILTER -> "Filters"
         Panel.ADJUST -> "Adjust"
+        Panel.RATIO -> "Video shape"
         Panel.SOUND -> "Sound"
         Panel.NONE -> ""
     }

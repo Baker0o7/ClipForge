@@ -54,6 +54,7 @@ class Drafts(private val context: Context) {
             .put("musicVolume", p.musicVolume.toDouble())
             .put("fades", p.fades)
             .put("hd", p.hd)
+            .put("ratio", p.ratio.name)
             .put("enhance", p.enhance)
             .put("musicStartMs", p.musicStartMs)
             .put("brightness", p.brightness.toDouble())
@@ -115,6 +116,7 @@ class Drafts(private val context: Context) {
             // Missing from drafts saved by earlier versions.
             fades = json.optBoolean("fades"),
             hd = json.optBoolean("hd"),
+            ratio = runCatching { Ratio.valueOf(json.optString("ratio")) }.getOrDefault(Ratio.TALL),
             enhance = json.optBoolean("enhance"),
             musicStartMs = json.optLong("musicStartMs"),
             brightness = json.optDouble("brightness", 0.0).toFloat(),

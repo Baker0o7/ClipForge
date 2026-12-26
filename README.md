@@ -1,6 +1,6 @@
 # ClipForge
 
-A vertical (9:16) video editor for Android: Kotlin, Jetpack Compose, Media3 1.8.0. Android 10+.
+A video editor (9:16, 4:5, 1:1, 16:9) for Android: Kotlin, Jetpack Compose, Media3 1.8.0. Android 10+.
 
 ## Features
 Multi-clip import, split, trim, reorder, delete, undo, speed 0.5x-3x, filters, timed and draggable

@@ -177,7 +177,8 @@ class Exporter(private val context: Context) {
         if (p.fades) frameEffects += fade(p)
         // Stickers go first so that text is drawn on top of them.
         val overlays: List<TextureOverlay> =
-            p.stickers.mapNotNull { sticker(it, p.outWidth) } + p.texts.map { overlay(it, p.outWidth) }
+            p.stickers.mapNotNull { sticker(it, minOf(p.outWidth, p.outHeight)) } +
+                p.texts.map { overlay(it, minOf(p.outWidth, p.outHeight), p.outWidth) }
         if (overlays.isNotEmpty()) frameEffects += OverlayEffect(overlays)
         if (frameEffects.isNotEmpty()) builder.setEffects(Effects(emptyList(), frameEffects))
         return builder.build()
@@ -241,8 +242,8 @@ class Exporter(private val context: Context) {
         }
     }
 
-    private fun overlay(item: TextItem, frameWidth: Int): BitmapOverlay {
-        val bitmap = textBitmap(item, frameWidth)
+    private fun overlay(item: TextItem, base: Int, frameWidth: Int): BitmapOverlay {
+        val bitmap = textBitmap(item, base, frameWidth)
 
         fun settings(pose: Pose) = StaticOverlaySettings.Builder()
             .setBackgroundFrameAnchor(item.x * 2 - 1, 1 - (item.y + pose.rise) * 2)
@@ -267,10 +268,10 @@ class Exporter(private val context: Context) {
      * Drawn here rather than with Media3's TextOverlay, which measures text before applying its
      * size and font and so wraps large or wide lettering in the wrong places.
      */
-    private fun textBitmap(item: TextItem, frameWidth: Int): Bitmap {
+    private fun textBitmap(item: TextItem, base: Int, frameWidth: Int): Bitmap {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = item.color
-            textSize = item.size * frameWidth
+            textSize = item.size * base
             typeface = item.font.typeface
         }
         val span = SpannableString(item.text)

@@ -22,7 +22,7 @@ data class Clip(
     /** Clockwise quarter turns, 0..3. */
     val turns: Int = 0,
     val mirrored: Boolean = false,
-    /** Crop to cover the whole 9:16 frame instead of letterboxing. */
+    /** Crop to cover the whole frame instead of letterboxing. */
     val fill: Boolean = false,
 ) {
     /** Length on the output timeline, after speed. */
@@ -73,9 +73,10 @@ data class Project(
     val saturation: Float = 0f,
     /** Sharpening plus a small lift to contrast and colour. */
     val enhance: Boolean = false,
+    val ratio: Ratio = Ratio.TALL,
 ) {
-    val outWidth: Int get() = if (hd) 1080 else 720
-    val outHeight: Int get() = if (hd) 1920 else 1280
+    val outWidth: Int get() = if (hd) ratio.width * 3 / 2 else ratio.width
+    val outHeight: Int get() = if (hd) ratio.height * 3 / 2 else ratio.height
     val durationMs: Long get() = clips.sumOf { it.outputMs }
     fun offsetOf(index: Int): Long = clips.take(index).sumOf { it.outputMs }
 
@@ -138,4 +139,12 @@ enum class TextFont(val label: String, private val family: String, private val s
     CAPS("Caps", "sans-serif-smallcaps");
 
     val typeface: Typeface by lazy { Typeface.create(family, style) }
+}
+
+/** Shape of the output video, with its size at 720p. Text and stickers scale with the shorter side. */
+enum class Ratio(val label: String, val width: Int, val height: Int) {
+    TALL("9:16", 720, 1280),
+    PORTRAIT("4:5", 720, 900),
+    SQUARE("1:1", 720, 720),
+    WIDE("16:9", 1280, 720),
 }
