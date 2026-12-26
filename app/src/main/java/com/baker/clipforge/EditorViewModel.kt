@@ -45,13 +45,78 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     var recording by mutableStateOf(false)
         private set
 
+    /** Null while the drafts list is showing. */
+    var draftId by mutableStateOf<Long?>(null)
+        private set
+    var draftList by mutableStateOf(emptyList<DraftInfo>())
+        private set
+
     init {
-        drafts.load()?.let { saved ->
-            project = saved
-            // Takes left over from deleted or undone recordings.
-            val used = saved.voices.map { it.path }.toSet()
+        // Takes left over from deleted or undone recordings.
+        drafts.voicePaths()?.let { used ->
             recorder.folder.listFiles()?.filterNot { it.absolutePath in used }?.forEach { it.delete() }
-            nextId = (saved.clips.map { it.id } + saved.texts.map { it.id } + saved.voices.map { it.id } + saved.stickers.map { it.id }).maxOrNull()?.plus(1) ?: 1L
+        }
+        draftList = drafts.list()
+    }
+
+    fun openDraft(id: Long) {
+        val saved = drafts.load(id) ?: run {
+            message = "That draft could not be opened"
+            return
+        }
+        reset(saved)
+        draftId = id
+    }
+
+    fun newDraft(uris: List<Uri>) {
+        reset(Project())
+        draftId = System.currentTimeMillis()
+        addClips(uris)
+    }
+
+    /** Back to the list. A draft with no clips is not worth keeping. */
+    fun closeDraft() {
+        val id = draftId ?: return
+        if (project.clips.isEmpty()) drafts.delete(id)
+        draftId = null
+        draftList = drafts.list()
+    }
+
+    fun deleteDraft(id: Long) {
+        drafts.delete(id)
+        draftList = drafts.list()
+    }
+
+    private fun reset(to: Project) {
+        project = to
+        selectedId = null
+        history.clear()
+        future.clear()
+        undoCount = 0
+        redoCount = 0
+        val ids = to.clips.map { it.id } + to.texts.map { it.id } +
+            to.voices.map { it.id } + to.stickers.map { it.id }
+        nextId = (ids.maxOrNull() ?: 0L) + 1
+    }
+
+    private fun persist() {
+        draftId?.let { drafts.save(it, project) }
+    }
+
+    /** Swaps the video of the selected clip, keeping its length where possible and its settings. */
+    fun replaceSelected(uri: Uri) = viewModelScope.launch {
+        val id = selectedId ?: return@launch
+        val ms = withContext(Dispatchers.IO) { durationOf(uri) }
+        if (ms == null) {
+            message = "That file could not be read"
+            return@launch
+        }
+        drafts.keepAccess(uri)
+        edit { p ->
+            p.copy(clips = p.clips.map {
+                if (it.id != id) it
+                else it.copy(uri = uri, sourceMs = ms, startMs = 0, endMs = minOf(ms, it.endMs - it.startMs))
+            })
         }
     }
 
@@ -66,7 +131,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         future.clear()
         redoCount = 0
         project = next
-        drafts.save(next)
+        persist()
     }
 
     fun undo() {
@@ -85,7 +150,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         project = to
         undoCount = history.size
         redoCount = future.size
-        drafts.save(to)
+        persist()
     }
 
     fun newId() = nextId++
@@ -113,12 +178,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         drafts.keepAccess(uri)
         val sticker = Sticker(newId(), uri, startMs = atMs)
         edit { it.copy(stickers = it.stickers + sticker) }
-    }
-
-    /** Clears the timeline. Undo brings it back. */
-    fun newProject() {
-        edit { Project(hd = it.hd) }
-        selectedId = null
     }
 
     fun addClips(uris: List<Uri>) = viewModelScope.launch {

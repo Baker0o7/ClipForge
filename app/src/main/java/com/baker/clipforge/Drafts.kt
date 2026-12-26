@@ -8,9 +8,35 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** One autosaved draft, kept in app storage. Media stays where it is; only its URI is stored. */
+/** What the drafts list shows. */
+data class DraftInfo(val id: Long, val modified: Long, val project: Project)
+
+/** Autosaved drafts, one file each. Media stays where it is; only its URI is stored. */
 class Drafts(private val context: Context) {
-    private val file = AtomicFile(File(context.filesDir, "draft.json"))
+    private val folder = File(context.filesDir, "drafts").apply { mkdirs() }
+
+    init {
+        // Earlier versions kept a single draft here.
+        File(context.filesDir, "draft.json").takeIf { it.exists() }?.renameTo(File(folder, "1.json"))
+    }
+
+    private fun fileFor(id: Long) = AtomicFile(File(folder, "$id.json"))
+
+    private fun ids(): List<Long> =
+        folder.listFiles()?.mapNotNull { it.name.removeSuffix(".json").toLongOrNull() }.orEmpty()
+
+    /** Newest first. */
+    fun list(): List<DraftInfo> = ids()
+        .mapNotNull { id -> load(id)?.let { DraftInfo(id, File(folder, "$id.json").lastModified(), it) } }
+        .sortedByDescending { it.modified }
+
+    fun delete(id: Long) = fileFor(id).delete()
+
+    /** Voice takes used by any draft, or null if one could not be read and so nothing is safe to remove. */
+    fun voicePaths(): Set<String>? {
+        val all = ids().map { load(it) ?: return null }
+        return all.flatMap { p -> p.voices.map { it.path } }.toSet()
+    }
 
     /** Without this, access to a picked file is lost when the app process dies. */
     fun keepAccess(uri: Uri) {
@@ -19,7 +45,8 @@ class Drafts(private val context: Context) {
         }
     }
 
-    fun save(p: Project) {
+    fun save(id: Long, p: Project) {
+        val file = fileFor(id)
         val json = JSONObject()
             .put("filter", p.filter.name)
             .put("music", p.music?.toString())
@@ -61,8 +88,8 @@ class Drafts(private val context: Context) {
     }
 
     /** Returns null if there is no usable draft. Media that has since been deleted is dropped. */
-    fun load(): Project? = runCatching {
-        val json = JSONObject(String(file.readFully()))
+    fun load(id: Long): Project? = runCatching {
+        val json = JSONObject(String(fileFor(id).readFully()))
         Project(
             clips = json.getJSONArray("clips").objects().map {
                 Clip(

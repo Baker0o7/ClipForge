@@ -3,6 +3,8 @@
 package com.baker.clipforge
 
 import android.Manifest
+import androidx.compose.material.icons.rounded.SwapHoriz
+import kotlin.math.roundToInt
 import androidx.compose.material.icons.rounded.AspectRatio
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +96,9 @@ fun EditorScreen(vm: EditorViewModel) {
     val pickSoundVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.setSoundFromVideo(uri)
     }
+    val pickReplacement = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.replaceSelected(uri)
+    }
     fun addVideos() = pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
 
     fun record() {
@@ -139,7 +144,6 @@ fun EditorScreen(vm: EditorViewModel) {
         }
     }
 
-    var confirmNew by remember { mutableStateOf(false) }
     var choosingExport by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     fun split() {
@@ -150,8 +154,12 @@ fun EditorScreen(vm: EditorViewModel) {
     }
     val clip = vm.selected
     if (clip == null && panel in listOf(Panel.TRIM, Panel.SPEED, Panel.CLIP_VOLUME)) panel = Panel.NONE
-    BackHandler(panel != Panel.NONE || clip != null) {
-        if (panel != Panel.NONE) panel = Panel.NONE else vm.selectedId = null
+    BackHandler {
+        when {
+            panel != Panel.NONE -> panel = Panel.NONE
+            clip != null -> vm.selectedId = null
+            else -> vm.closeDraft()
+        }
     }
     val view = LocalView.current
     DisposableEffect(vm.exporting) {
@@ -167,12 +175,12 @@ fun EditorScreen(vm: EditorViewModel) {
 
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
         if (project.clips.isEmpty()) {
-            EmptyState(vm.undoCount > 0, { vm.undo() }, { addVideos() })
+            EmptyState(vm.undoCount > 0, { vm.undo() }, { addVideos() }, { vm.closeDraft() })
             return@Column
         }
 
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ confirmNew = true }) { Icon(Icons.Rounded.Close, "New project") }
+            IconButton({ preview.video.pause(); vm.closeDraft() }) { Icon(Icons.Rounded.Close, "Back to drafts") }
             IconButton({ vm.undo() }, enabled = vm.undoCount > 0) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
             IconButton({ vm.redo() }, enabled = vm.redoCount > 0) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
             Spacer(Modifier.weight(1f))
@@ -222,8 +230,17 @@ fun EditorScreen(vm: EditorViewModel) {
                 Panel.TRIM -> if (clip != null) TrimPanel(clip) { start, end ->
                     vm.updateSelected { it.copy(startMs = start, endMs = end) }
                 }
-                Panel.SPEED -> Chips(listOf(0.5f, 0.75f, 1f, 1.5f, 2f, 3f), { "${it}x" }, clip?.speed) { s ->
-                    vm.updateSelected { it.copy(speed = s) }
+                Panel.SPEED -> if (clip != null) Column {
+                    Chips(listOf(0.5f, 0.75f, 1f, 1.5f, 2f, 3f), { "${it}x" }, clip.speed) { s ->
+                        vm.updateSelected { it.copy(speed = s) }
+                    }
+                    var speed by remember(clip.id, clip.speed) { mutableFloatStateOf(clip.speed) }
+                    Text("Custom: ${"%.2f".format(speed)}x")
+                    Slider(
+                        speed, { speed = (it * 20).roundToInt() / 20f },
+                        valueRange = 0.25f..4f,
+                        onValueChangeFinished = { vm.updateSelected { it.copy(speed = speed) } },
+                    )
                 }
                 Panel.CLIP_VOLUME -> if (clip != null) VolumeSlider("This clip", clip.volume) { v ->
                     vm.updateSelected { it.copy(volume = v) }
@@ -280,6 +297,9 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.RotateRight, "Rotate") { vm.updateSelected { it.copy(turns = (it.turns + 1) % 4) } }
                     Tool(Icons.Rounded.AspectRatio, "Fill", clip.fill) { vm.updateSelected { it.copy(fill = !it.fill) } }
                     Tool(Icons.Rounded.Flip, "Mirror") { vm.updateSelected { it.copy(mirrored = !it.mirrored) } }
+                    Tool(Icons.Rounded.SwapHoriz, "Replace") {
+                        pickReplacement.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                    }
                     Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
                     Tool(Icons.AutoMirrored.Rounded.ArrowBack, "Move left", enabled = project.clips.firstOrNull() != clip) { vm.move(-1) }
                     Tool(Icons.AutoMirrored.Rounded.ArrowForward, "Move right", enabled = project.clips.lastOrNull() != clip) { vm.move(1) }
@@ -289,17 +309,6 @@ fun EditorScreen(vm: EditorViewModel) {
         }
     }
 
-    if (confirmNew) {
-        AlertDialog(
-            onDismissRequest = { confirmNew = false },
-            title = { Text("Start a new video?") },
-            text = { Text("This clears the timeline. You can undo it until you close the app.") },
-            confirmButton = {
-                TextButton({ confirmNew = false; preview.video.pause(); vm.newProject() }) { Text("Start new") }
-            },
-            dismissButton = { TextButton({ confirmNew = false }) { Text("Keep editing") } },
-        )
-    }
 
     project.stickers.find { it.id == editingStickerId }?.let { sticker ->
         StickerSheet(
@@ -396,7 +405,7 @@ private val Panel.title: String
     }
 
 @Composable
-private fun ColumnScope.EmptyState(canUndo: Boolean, onUndo: () -> Unit, onAdd: () -> Unit) {
+private fun ColumnScope.EmptyState(canUndo: Boolean, onUndo: () -> Unit, onAdd: () -> Unit, onBack: () -> Unit) {
     Column(
         Modifier.weight(1f).fillMaxWidth(),
         verticalArrangement = Arrangement.Center,
@@ -405,8 +414,9 @@ private fun ColumnScope.EmptyState(canUndo: Boolean, onUndo: () -> Unit, onAdd: 
         Icon(Icons.Rounded.VideoLibrary, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
         Text("ClipForge", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineMedium)
         Text("Pick one or more videos to start", Modifier.padding(8.dp), color = Color.Gray)
-        Button(onAdd, Modifier.padding(top = 16.dp)) { Text("New video") }
-        if (canUndo) TextButton(onUndo) { Text("Undo clear") }
+        Button(onAdd, Modifier.padding(top = 16.dp)) { Text("Add videos") }
+        if (canUndo) TextButton(onUndo) { Text("Undo") }
+        TextButton(onBack) { Text("Back to drafts") }
     }
 }
 
