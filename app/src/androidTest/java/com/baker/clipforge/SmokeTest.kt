@@ -39,11 +39,12 @@ class SmokeTest {
         val right = device.displayWidth * 8 / 10
         val left = device.displayWidth * 2 / 10
         var swipes = 0
-        while (target == null && swipes < 10) {
-            if (swipes < 5) device.swipe(right, y, left, y, 20) else device.swipe(left, y, right, y, 20)
+        while (target == null && swipes < 18) {
+            if (swipes < 6) device.swipe(right, y, left, y, 40) else device.swipe(left, y, right, y, 40)
             swipes++
             target = device.wait(Until.findObject(By.text(label)), 1000)
         }
+        if (target == null) shoot("failed-$name")
         assertNotNull("No \"$label\" button", target)
         target!!.click()
         shoot(name)
