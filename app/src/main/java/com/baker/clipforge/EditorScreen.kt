@@ -263,7 +263,7 @@ fun EditorScreen(vm: EditorViewModel) {
                 Panel.CLIP_VOLUME -> if (clip != null) VolumeSlider("This clip", clip.volume) { v ->
                     vm.updateSelected { it.copy(volume = v) }
                 }
-                Panel.FILTER -> Chips(Filter.entries, { it.label }, project.filter) { f ->
+                Panel.FILTER -> FilterStrip(clip ?: project.clips.firstOrNull(), project.filter) { f ->
                     vm.edit { it.copy(filter = f) }
                 }
                 Panel.RATIO -> Chips(Ratio.entries, { it.label }, project.ratio) { r ->
@@ -307,17 +307,9 @@ fun EditorScreen(vm: EditorViewModel) {
             val tools = rememberScrollState()
             Row(Modifier.fillMaxWidth().scrollFade(tools).horizontalScroll(tools).padding(vertical = 4.dp)) {
                 if (clip == null) {
-                    Tool(Icons.Rounded.ContentCut, "Split") { split() }
-                    Tool(Icons.Rounded.AspectRatio, "Ratio", panel == Panel.RATIO) { toggle(Panel.RATIO) }
                     Tool(Icons.Rounded.TextFields, "Text") { newText() }
-                    Tool(Icons.Rounded.PictureInPicture, "PiP") {
-                        preview.video.pause()
-                        pickPip.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                    }
                     Tool(Icons.Rounded.AddPhotoAlternate, "Sticker") { addSticker() }
                     Tool(Icons.Rounded.MusicNote, "Music") { pickMusic.launch(arrayOf("audio/*")) }
-                    Tool(Icons.Rounded.Mic, "Voiceover") { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
-                    Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Sound", panel == Panel.SOUND) { toggle(Panel.SOUND) }
                     Tool(Icons.Rounded.AutoAwesome, "Effects") {
                         var end = 0L
                         val under = project.clips.firstOrNull { end += it.outputMs; preview.positionMs < end }
@@ -325,30 +317,38 @@ fun EditorScreen(vm: EditorViewModel) {
                         panel = Panel.EFFECTS
                     }
                     Tool(Icons.Rounded.FilterVintage, "Filters", panel == Panel.FILTER) { toggle(Panel.FILTER) }
+                    Tool(Icons.Rounded.PictureInPicture, "PiP") {
+                        preview.video.pause()
+                        pickPip.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                    }
+                    Tool(Icons.Rounded.Mic, "Voiceover") { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
+                    Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Sound", panel == Panel.SOUND) { toggle(Panel.SOUND) }
+                    Tool(Icons.Rounded.ContentCut, "Split") { split() }
+                    Tool(Icons.Rounded.AspectRatio, "Ratio", panel == Panel.RATIO) { toggle(Panel.RATIO) }
+                    Tool(Icons.Rounded.Tune, "Adjust", panel == Panel.ADJUST) { toggle(Panel.ADJUST) }
                     Tool(Icons.Rounded.Hd, "Enhance", project.enhance) {
                         // Turning it on also selects 1080p; the export sheet can still change that.
                         vm.edit { it.copy(enhance = !it.enhance, hd = it.hd || !it.enhance) }
                     }
-                    Tool(Icons.Rounded.Tune, "Adjust", panel == Panel.ADJUST) { toggle(Panel.ADJUST) }
                     Tool(Icons.Rounded.Gradient, "Fades", project.fades) { vm.edit { it.copy(fades = !it.fades) } }
                 } else {
                     Tool(Icons.Rounded.KeyboardArrowDown, "Done") { vm.selectedId = null }
                     Tool(Icons.Rounded.ContentCut, "Split") { split() }
                     Tool(Icons.Rounded.Crop, "Trim", panel == Panel.TRIM) { toggle(Panel.TRIM) }
-                    Tool(Icons.Rounded.Vibration, "Stabilize") { preview.video.pause(); vm.stabilizeSelected() }
-                    Tool(Icons.Rounded.AutoAwesome, "Effects", panel == Panel.EFFECTS) { toggle(Panel.EFFECTS) }
                     Tool(Icons.Rounded.Speed, "Speed", panel == Panel.SPEED) { toggle(Panel.SPEED) }
+                    Tool(Icons.Rounded.Delete, "Delete") { vm.deleteSelected() }
+                    Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", panel == Panel.CLIP_VOLUME) { toggle(Panel.CLIP_VOLUME) }
-                    Tool(Icons.Rounded.RotateRight, "Rotate") { vm.updateSelected { it.copy(turns = (it.turns + 1) % 4) } }
+                    Tool(Icons.Rounded.AutoAwesome, "Effects", panel == Panel.EFFECTS) { toggle(Panel.EFFECTS) }
                     Tool(Icons.Rounded.AspectRatio, "Fill", clip.fill) { vm.updateSelected { it.copy(fill = !it.fill) } }
+                    Tool(Icons.Rounded.RotateRight, "Rotate") { vm.updateSelected { it.copy(turns = (it.turns + 1) % 4) } }
                     Tool(Icons.Rounded.Flip, "Mirror") { vm.updateSelected { it.copy(mirrored = !it.mirrored) } }
+                    Tool(Icons.Rounded.Vibration, "Stabilize") { preview.video.pause(); vm.stabilizeSelected() }
                     Tool(Icons.Rounded.SwapHoriz, "Replace") {
                         pickReplacement.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                     }
-                    Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
                     Tool(Icons.AutoMirrored.Rounded.ArrowBack, "Move left", enabled = project.clips.firstOrNull() != clip) { vm.move(-1) }
                     Tool(Icons.AutoMirrored.Rounded.ArrowForward, "Move right", enabled = project.clips.lastOrNull() != clip) { vm.move(1) }
-                    Tool(Icons.Rounded.Delete, "Delete") { vm.deleteSelected() }
                 }
             }
         }
@@ -677,8 +677,11 @@ private fun TextDialog(
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (item.text.isEmpty()) "Add text" else "Edit text",
+                    Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                )
                 if (item.text.isNotEmpty()) TextButton(onDelete) { Text("Delete") }
-                Spacer(Modifier.weight(1f))
                 Button(
                     {
                         onSave(item.copy(text = text.trim(), color = color, size = size, boxed = boxed, anim = anim, font = font,
