@@ -46,7 +46,9 @@ class SmokeTest {
         }
         if (target == null) shoot("failed-$name")
         assertNotNull("No \"$label\" button", target)
-        target!!.click()
+        // A tap on a toolbar that is still gliding only stops it, so let it settle and look again.
+        SystemClock.sleep(1500)
+        device.findObject(By.text(label))!!.click()
         shoot(name)
         device.pressBack()
         SystemClock.sleep(800)
