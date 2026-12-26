@@ -33,9 +33,19 @@ class SmokeTest {
 
     /** Opens something by its label and takes a picture, then backs out. */
     private fun visit(label: String, name: String) {
-        val target = device.wait(Until.findObject(By.text(label)), 5000)
+        var target = device.wait(Until.findObject(By.text(label)), 3000)
+        // Tools further along the toolbar are off screen: swipe one way, then back.
+        val y = device.displayHeight * 905 / 1000
+        val right = device.displayWidth * 8 / 10
+        val left = device.displayWidth * 2 / 10
+        var swipes = 0
+        while (target == null && swipes < 10) {
+            if (swipes < 5) device.swipe(right, y, left, y, 20) else device.swipe(left, y, right, y, 20)
+            swipes++
+            target = device.wait(Until.findObject(By.text(label)), 1000)
+        }
         assertNotNull("No \"$label\" button", target)
-        target.click()
+        target!!.click()
         shoot(name)
         device.pressBack()
         SystemClock.sleep(800)
