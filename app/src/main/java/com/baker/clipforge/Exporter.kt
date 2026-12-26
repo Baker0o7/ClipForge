@@ -312,9 +312,12 @@ class Exporter(private val context: Context) {
             override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings =
                 if (visible(presentationTimeUs / 1000)) shown else hidden
 
+            // Called between clips too, after which frames are asked for again.
             override fun release() {
                 super.release()
                 retriever?.release()
+                retriever = null
+                step = -1
             }
         }
     }
