@@ -73,7 +73,7 @@ class Drafts(private val context: Context) {
                 JSONObject().put("id", it.id).put("uri", it.uri.toString())
                     .put("sourceMs", it.sourceMs).put("startMs", it.startMs)
                     .put("endMs", it.endMs).put("speed", it.speed.toDouble())
-                    .put("volume", it.volume.toDouble()).put("turns", it.turns).put("mirrored", it.mirrored).put("fill", it.fill)
+                    .put("volume", it.volume.toDouble()).put("turns", it.turns).put("mirrored", it.mirrored).put("fill", it.fill).put("fx", it.fx.name)
             }))
             .put("texts", JSONArray(p.texts.map {
                 JSONObject().put("id", it.id).put("text", it.text).put("color", it.color)
@@ -98,6 +98,7 @@ class Drafts(private val context: Context) {
                     it.getLong("id"), Uri.parse(it.getString("uri")), it.getLong("sourceMs"),
                     it.getLong("startMs"), it.getLong("endMs"), it.getDouble("speed").toFloat(), it.optDouble("volume", 1.0).toFloat(),
                     it.optInt("turns"), it.optBoolean("mirrored"), it.optBoolean("fill"),
+                    runCatching { VideoFx.valueOf(it.optString("fx")) }.getOrDefault(VideoFx.NONE),
                 )
             }.filter { readable(it.uri) },
             texts = json.getJSONArray("texts").objects().map {

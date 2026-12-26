@@ -64,7 +64,7 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPla
     var positionMs by mutableLongStateOf(0L)
     var playing by mutableStateOf(false)
     var project = Project()
-    private var effectsKey: List<Any> = listOf(Filter.NONE, 0f, 0f, 0f, false, 0, false, false, Ratio.TALL)
+    private var effectsKey: List<Any> = listOf(Filter.NONE, 0f, 0f, 0f, false, 0, false, false, Ratio.TALL, VideoFx.NONE)
 
     fun toggle() {
         when {
@@ -100,16 +100,17 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPla
         music.volume = if (recording) 0f else project.musicVolume
         val key = listOf(
             project.filter, project.brightness, project.contrast, project.saturation,
-            project.enhance, clip.turns, clip.mirrored, clip.fill, project.ratio,
+            project.enhance, clip.turns, clip.mirrored, clip.fill, project.ratio, clip.fx,
         )
         if (key != effectsKey) {
             effectsKey = key
             val transform = clip.transform()
             // A turned clip is letterboxed here the same way the export does it.
-            val frame = if (transform.isEmpty() && !clip.fill) emptyList() else listOf(
+            val frame = if (transform.isEmpty() && !clip.fill && clip.fx == VideoFx.NONE) emptyList() else listOf(
                 Presentation.createForWidthAndHeight(project.ratio.width, project.ratio.height, clip.layout)
             )
-            video.setVideoEffects(transform + frame + project.colorEffects())
+            val animated = if (clip.fx == VideoFx.NONE) emptyList() else listOf(FxEffect(clip.fx))
+            video.setVideoEffects(transform + frame + project.colorEffects() + animated)
             video.seekTo(video.currentPosition) // redraws the frame while paused
         }
     }

@@ -24,6 +24,7 @@ data class Clip(
     val mirrored: Boolean = false,
     /** Crop to cover the whole frame instead of letterboxing. */
     val fill: Boolean = false,
+    val fx: VideoFx = VideoFx.NONE,
 ) {
     /** Length on the output timeline, after speed. */
     val outputMs: Long get() = ((endMs - startMs) / speed).toLong()

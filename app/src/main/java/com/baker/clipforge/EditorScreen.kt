@@ -3,6 +3,7 @@
 package com.baker.clipforge
 
 import android.Manifest
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Hd
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -73,7 +74,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 
-private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, ADJUST, SOUND, RATIO }
+private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, ADJUST, SOUND, RATIO, EFFECTS }
 
 @Composable
 fun EditorScreen(vm: EditorViewModel) {
@@ -155,7 +156,7 @@ fun EditorScreen(vm: EditorViewModel) {
         if (vm.project.clips.size > before) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
     val clip = vm.selected
-    if (clip == null && panel in listOf(Panel.TRIM, Panel.SPEED, Panel.CLIP_VOLUME)) panel = Panel.NONE
+    if (clip == null && panel in listOf(Panel.TRIM, Panel.SPEED, Panel.CLIP_VOLUME, Panel.EFFECTS)) panel = Panel.NONE
     BackHandler {
         when {
             panel != Panel.NONE -> panel = Panel.NONE
@@ -253,6 +254,12 @@ fun EditorScreen(vm: EditorViewModel) {
                 Panel.RATIO -> Chips(Ratio.entries, { it.label }, project.ratio) { r ->
                     vm.edit { it.copy(ratio = r) }
                 }
+                Panel.EFFECTS -> if (clip != null) Column {
+                    Chips(VideoFx.entries, { it.label }, clip.fx) { fx -> vm.updateSelected { it.copy(fx = fx) } }
+                    TextButton({ vm.edit { p -> p.copy(clips = p.clips.map { it.copy(fx = clip.fx) }) } }) {
+                        Text("Apply to all clips")
+                    }
+                }
                 Panel.ADJUST -> Column {
                     AdjustSlider("Brightness", project.brightness, 0.5f) { v -> vm.edit { it.copy(brightness = v) } }
                     AdjustSlider("Contrast", project.contrast, 0.5f) { v -> vm.edit { it.copy(contrast = v) } }
@@ -291,6 +298,12 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.MusicNote, "Music") { pickMusic.launch(arrayOf("audio/*")) }
                     Tool(Icons.Rounded.Mic, "Voiceover") { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Sound", panel == Panel.SOUND) { toggle(Panel.SOUND) }
+                    Tool(Icons.Rounded.AutoAwesome, "Effects") {
+                        var end = 0L
+                        val under = project.clips.firstOrNull { end += it.outputMs; preview.positionMs < end }
+                        vm.selectedId = (under ?: project.clips.lastOrNull())?.id
+                        panel = Panel.EFFECTS
+                    }
                     Tool(Icons.Rounded.FilterVintage, "Filters", panel == Panel.FILTER) { toggle(Panel.FILTER) }
                     Tool(Icons.Rounded.Hd, "Enhance", project.enhance) {
                         // Turning it on also selects 1080p; the export sheet can still change that.
@@ -303,6 +316,7 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.ContentCut, "Split") { split() }
                     Tool(Icons.Rounded.Crop, "Trim", panel == Panel.TRIM) { toggle(Panel.TRIM) }
                     Tool(Icons.Rounded.Vibration, "Stabilize") { preview.video.pause(); vm.stabilizeSelected() }
+                    Tool(Icons.Rounded.AutoAwesome, "Effects", panel == Panel.EFFECTS) { toggle(Panel.EFFECTS) }
                     Tool(Icons.Rounded.Speed, "Speed", panel == Panel.SPEED) { toggle(Panel.SPEED) }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", panel == Panel.CLIP_VOLUME) { toggle(Panel.CLIP_VOLUME) }
                     Tool(Icons.Rounded.RotateRight, "Rotate") { vm.updateSelected { it.copy(turns = (it.turns + 1) % 4) } }
@@ -421,6 +435,7 @@ private val Panel.title: String
         Panel.FILTER -> "Filters"
         Panel.ADJUST -> "Adjust"
         Panel.RATIO -> "Video shape"
+        Panel.EFFECTS -> "Effects"
         Panel.SOUND -> "Sound"
         Panel.NONE -> ""
     }

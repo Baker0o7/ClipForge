@@ -4,7 +4,7 @@ A video editor (9:16, 4:5, 1:1, 16:9) for Android: Kotlin, Jetpack Compose, Medi
 
 ## Features
 Multi-clip import, split, trim, reorder, delete, undo, speed 0.5x-3x, filters, timed and draggable
-text/emoji, looping music with volume, mute original sound, multiple autosaved drafts, stabilizer, HD enhance, replace clip, custom speed, 12 fonts, 23 filters, text animations, fill screen,
+text/emoji, looping music with volume, mute original sound, multiple autosaved drafts, 9 animated effects, stabilizer, HD enhance, replace clip, custom speed, 12 fonts, 23 filters, text animations, fill screen,
 sound from a video, photo stickers, colour adjustments,
 music start point, redo,
 rotate, mirror, per-clip volume, boxed text, 720p or 1080p export, share,

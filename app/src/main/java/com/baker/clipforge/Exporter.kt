@@ -145,6 +145,7 @@ class Exporter(private val context: Context) {
             )
             if (clip.volume != 1f) audio += gain(clip.volume)
             video += p.colorEffects()
+            if (clip.fx != VideoFx.NONE) video += FxEffect(clip.fx)
             if (clip.speed != 1f) {
                 audio += SonicAudioProcessor().apply { setSpeed(clip.speed) }
                 video += SpeedChangeEffect(clip.speed)
