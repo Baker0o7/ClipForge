@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
@@ -29,6 +30,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -235,13 +237,25 @@ fun PreviewPane(
             val width = constraints.maxWidth
             val height = constraints.maxHeight
             val currentTapVideo by rememberUpdatedState(onTapVideo)
-            AndroidView(
-                factory = {
-                    (LayoutInflater.from(it).inflate(R.layout.player, null) as PlayerView)
-                        .apply { player = preview.video }
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
+            // The player's surface keeps one size and is scaled to fit. With effects on, ExoPlayer
+            // does not reliably follow a surface that resizes, which left the picture off-centre.
+            val full = LocalConfiguration.current.screenWidthDp.dp
+            val fullPx = with(LocalDensity.current) { full.toPx() }
+            key(project.ratio) {
+                AndroidView(
+                    factory = {
+                        (LayoutInflater.from(it).inflate(R.layout.player, null) as PlayerView)
+                            .apply { player = preview.video }
+                    },
+                    onRelease = { it.player = null },
+                    modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = width / fullPx
+                            scaleY = width / fullPx
+                        }
+                        .requiredSize(full, full * project.ratio.height / project.ratio.width),
+                )
+            }
             val dim = 1f - project.brightnessAt(preview.positionMs)
             if (project.fades && preview.playing && dim > 0f) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))

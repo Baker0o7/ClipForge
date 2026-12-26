@@ -82,6 +82,8 @@ class SmokeTest {
             visit("Trim", "4a-trim")
             visit("Speed", "4b-speed")
             visit("Effects", "4c-effects-panel")
+            // Back to a full-size preview after panels of different heights.
+            shoot("4d-after-panels")
             ui { vm.selectedId = null }
             ui { vm.export() }
             val deadline = SystemClock.elapsedRealtime() + 240_000
