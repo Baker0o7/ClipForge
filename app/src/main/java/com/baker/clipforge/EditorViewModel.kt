@@ -60,7 +60,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // Files left over from deleted drafts and undone edits.
         drafts.usedFiles()?.let { used ->
-            val kept = recorder.folder.listFiles().orEmpty() + stabilizer.folder.listFiles().orEmpty()
+            val kept = listOf(recorder.folder, stabilizer.folder).flatMap { it.listFiles()?.toList().orEmpty() }
             kept.filterNot { it.absolutePath in used }.forEach { it.delete() }
         }
         draftList = drafts.list()
