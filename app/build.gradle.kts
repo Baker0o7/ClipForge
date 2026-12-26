@@ -13,7 +13,7 @@ android {
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.11.0"
+        versionName = "0.12.0"
     }
     // Set by CI when the signing secrets exist.
     System.getenv("KEYSTORE_FILE")?.let { path ->
@@ -37,6 +37,7 @@ dependencies {
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 
     val media3 = "1.8.0"
     implementation("androidx.media3:media3-exoplayer:$media3")

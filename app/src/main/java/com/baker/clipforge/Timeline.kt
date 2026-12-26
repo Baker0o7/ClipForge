@@ -79,7 +79,9 @@ fun Timeline(
 
     CompositionLocalProvider(LocalZoom provides zoom) {
     BoxWithConstraints(
-        Modifier.fillMaxWidth().height(156.dp).pointerInput(Unit) {
+        Modifier.fillMaxWidth().height(
+            18.dp + FRAME + 26.dp * listOf(project.texts, project.stickers, project.voices).count { it.isNotEmpty() } + 8.dp
+        ).pointerInput(Unit) {
             // Two fingers zoom. Watched on the way down so the scroll does not claim them.
             awaitEachGesture {
                 do {
@@ -107,17 +109,18 @@ fun Timeline(
                         }
                     }
                 }
-                Track(project.durationMs) {
+                // Only the tracks in use take up room; the rest goes to the preview.
+                if (project.texts.isNotEmpty()) Track(project.durationMs) {
                     project.texts.forEach {
                         Bar(it.startMs, minOf(it.endMs, project.durationMs), it.text, Color(0xFF7C4DFF)) { onText(it) }
                     }
                 }
-                Track(project.durationMs) {
+                if (project.stickers.isNotEmpty()) Track(project.durationMs) {
                     project.stickers.forEach {
                         Bar(it.startMs, minOf(it.endMs, project.durationMs), "Sticker", Color(0xFFD81B60)) { onSticker(it) }
                     }
                 }
-                Track(project.durationMs) {
+                if (project.voices.isNotEmpty()) Track(project.durationMs) {
                     project.voices.forEach {
                         Bar(it.startMs, minOf(it.endMs, project.durationMs), "Voice", Color(0xFF00897B)) {}
                     }

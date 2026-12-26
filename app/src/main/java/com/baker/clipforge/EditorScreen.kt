@@ -3,6 +3,11 @@
 package com.baker.clipforge
 
 import android.Manifest
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.ScrollState
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Hd
 import androidx.compose.material.icons.rounded.Vibration
@@ -200,13 +205,15 @@ fun EditorScreen(vm: EditorViewModel) {
             modifier = Modifier.weight(1f).fillMaxWidth(),
         )
 
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ preview.toggle() }) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            Text(
+                "${time(preview.positionMs)} / ${time(project.durationMs)}",
+                Modifier.align(Alignment.CenterStart), style = MaterialTheme.typography.labelMedium,
+            )
+            FilledIconButton({ preview.toggle() }, Modifier.align(Alignment.Center)) {
                 Icon(if (preview.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play or pause")
             }
-            Text("${time(preview.positionMs)} / ${time(project.durationMs)}", style = MaterialTheme.typography.labelMedium)
-            Spacer(Modifier.weight(1f))
-            IconButton({ addVideos() }) { Icon(Icons.Rounded.Add, "Add clips") }
+            IconButton({ addVideos() }, Modifier.align(Alignment.CenterEnd)) { Icon(Icons.Rounded.Add, "Add clips") }
         }
 
         Timeline(
@@ -289,7 +296,8 @@ fun EditorScreen(vm: EditorViewModel) {
 
         // A different toolbar while a clip is selected.
         key(clip != null) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
+            val tools = rememberScrollState()
+            Row(Modifier.fillMaxWidth().scrollFade(tools).horizontalScroll(tools).padding(vertical = 4.dp)) {
                 if (clip == null) {
                     Tool(Icons.Rounded.ContentCut, "Split") { split() }
                     Tool(Icons.Rounded.AspectRatio, "Ratio", panel == Panel.RATIO) { toggle(Panel.RATIO) }
@@ -564,6 +572,19 @@ private fun StickerSheet(
             RangeSlider(range, { range = it }, valueRange = 0f..total)
         }
     }
+}
+
+private fun Modifier.scrollFade(state: ScrollState) = drawWithContent {
+    drawContent()
+    val edge = 36.dp.toPx()
+    if (state.canScrollForward) drawRect(
+        Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), size.width - edge, size.width),
+        topLeft = Offset(size.width - edge, 0f),
+    )
+    if (state.canScrollBackward) drawRect(
+        Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), 0f, edge),
+        size = Size(edge, size.height),
+    )
 }
 
 @Composable

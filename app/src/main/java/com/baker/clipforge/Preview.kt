@@ -15,12 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -249,21 +243,7 @@ fun PreviewPane(
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
             }
             // Catches taps on the picture; text is drawn above it and keeps its own gestures.
-            Box(
-                Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { currentTapVideo() } },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (!preview.playing && !preview.recording) {
-                    Icon(
-                        Icons.Rounded.PlayArrow, "Play", tint = Color.White,
-                        modifier = Modifier.size(64.dp).background(Color(0x66000000), CircleShape).padding(8.dp),
-                    )
-                }
-            }
-            var guides by remember { mutableStateOf(false to false) }
-            val guideColor = Color(0xFFFFD60A)
-            if (guides.first) Box(Modifier.align(Alignment.Center).width(1.dp).fillMaxHeight().background(guideColor))
-            if (guides.second) Box(Modifier.align(Alignment.Center).height(1.dp).fillMaxWidth().background(guideColor))
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { currentTapVideo() } })
             project.stickers
                 .filter { preview.positionMs >= it.startMs && preview.positionMs <= it.endMs }
                 .forEach { item ->

@@ -112,7 +112,8 @@ private fun DraftRow(draft: DraftInfo, onOpen: () -> Unit, onDelete: () -> Unit)
             val clips = draft.project.clips.size
             Text("${time(draft.project.durationMs)} · $clips ${if (clips == 1) "clip" else "clips"}")
             Text(
-                DateUtils.getRelativeTimeSpanString(draft.modified).toString(),
+                if (System.currentTimeMillis() - draft.modified < DateUtils.MINUTE_IN_MILLIS) "Just now"
+                else DateUtils.getRelativeTimeSpanString(draft.modified).toString(),
                 style = MaterialTheme.typography.labelMedium, color = Color.Gray,
             )
         }

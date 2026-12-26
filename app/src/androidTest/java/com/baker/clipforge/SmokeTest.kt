@@ -8,6 +8,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +29,18 @@ class SmokeTest {
         File(shots, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 90, it) }
     }
 
+    private val device = UiDevice.getInstance(instrumentation)
+
+    /** Opens something by its label and takes a picture, then backs out. */
+    private fun visit(label: String, name: String) {
+        val target = device.wait(Until.findObject(By.text(label)), 5000)
+        assertNotNull("No \"$label\" button", target)
+        target.click()
+        shoot(name)
+        device.pressBack()
+        SystemClock.sleep(800)
+    }
+
     @Test
     fun editAndExport() {
         val video = File(app.filesDir, "sample.mp4")
@@ -40,6 +55,10 @@ class SmokeTest {
             shoot("1-home")
             ui { vm.newDraft(listOf(Uri.fromFile(video), Uri.fromFile(video))) }
             shoot("2-editor")
+            visit("Filters", "2a-filters")
+            visit("Ratio", "2b-ratio")
+            visit("Text", "2c-text")
+            visit("Export", "2d-export-sheet")
             ui {
                 vm.edit {
                     it.copy(texts = listOf(TextItem(90, "Hello Mambrui", -1, 0.09f, y = 0.3f, boxed = true)))
@@ -50,6 +69,9 @@ class SmokeTest {
             ui { vm.updateSelected { it.copy(fx = VideoFx.GLITCH, speed = 2f) } }
             ui { vm.edit { it.copy(enhance = true, filter = Filter.SEPIA, fades = true) } }
             shoot("4-effects")
+            visit("Trim", "4a-trim")
+            visit("Speed", "4b-speed")
+            visit("Effects", "4c-effects-panel")
             ui { vm.selectedId = null }
             ui { vm.export() }
             val deadline = SystemClock.elapsedRealtime() + 240_000
