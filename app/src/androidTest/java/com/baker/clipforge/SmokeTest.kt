@@ -85,6 +85,9 @@ class SmokeTest {
             // Back to a full-size preview after panels of different heights.
             shoot("4d-after-panels")
             ui { vm.selectedId = null }
+            ui { vm.addPip(Uri.fromFile(video), 0) }
+            ui { vm.edit { it.copy(clips = it.clips.mapIndexed { i, c -> if (i == 1) c.copy(fx = VideoFx.SWIRL) else c }) } }
+            shoot("4e-pip")
             ui { vm.export() }
             val deadline = SystemClock.elapsedRealtime() + 240_000
             var done = false

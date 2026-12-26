@@ -13,7 +13,7 @@ android {
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.12.0"
+        versionName = "0.13.0"
     }
     // Set by CI when the signing secrets exist.
     System.getenv("KEYSTORE_FILE")?.let { path ->

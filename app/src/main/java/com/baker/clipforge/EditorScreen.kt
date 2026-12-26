@@ -3,6 +3,7 @@
 package com.baker.clipforge
 
 import android.Manifest
+import androidx.compose.material.icons.rounded.PictureInPicture
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
@@ -89,6 +90,7 @@ fun EditorScreen(vm: EditorViewModel) {
     var panel by remember { mutableStateOf(Panel.NONE) }
     var editingText by remember { mutableStateOf<TextItem?>(null) }
     var editingStickerId by remember { mutableStateOf<Long?>(null) }
+    var editingPipId by remember { mutableStateOf<Long?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     val pickVideos = rememberLauncherForActivityResult(
@@ -106,6 +108,9 @@ fun EditorScreen(vm: EditorViewModel) {
     }
     val pickReplacement = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.replaceSelected(uri)
+    }
+    val pickPip = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.addPip(uri, preview.positionMs)
     }
     fun addVideos() = pickVideos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
 
@@ -202,6 +207,8 @@ fun EditorScreen(vm: EditorViewModel) {
             onTapVideo = { preview.toggle() },
             onMoveSticker = { moved -> vm.edit { p -> p.copy(stickers = p.stickers.map { if (it.id == moved.id) moved else it }) } },
             onTapSticker = { preview.video.pause(); editingStickerId = it.id },
+            onMovePip = { moved -> vm.edit { p -> p.copy(pips = p.pips.map { if (it.id == moved.id) moved else it }) } },
+            onTapPip = { preview.video.pause(); editingPipId = it.id },
             modifier = Modifier.weight(1f).fillMaxWidth(),
         )
 
@@ -233,6 +240,7 @@ fun EditorScreen(vm: EditorViewModel) {
             },
             onText = { preview.video.pause(); editingText = it },
             onSticker = { preview.video.pause(); editingStickerId = it.id },
+            onPip = { preview.video.pause(); editingPipId = it.id },
         )
 
         if (panel != Panel.NONE) PanelSheet(panel.title, { panel = Panel.NONE }) {
@@ -302,6 +310,10 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.ContentCut, "Split") { split() }
                     Tool(Icons.Rounded.AspectRatio, "Ratio", panel == Panel.RATIO) { toggle(Panel.RATIO) }
                     Tool(Icons.Rounded.TextFields, "Text") { newText() }
+                    Tool(Icons.Rounded.PictureInPicture, "PiP") {
+                        preview.video.pause()
+                        pickPip.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                    }
                     Tool(Icons.Rounded.AddPhotoAlternate, "Sticker") { addSticker() }
                     Tool(Icons.Rounded.MusicNote, "Music") { pickMusic.launch(arrayOf("audio/*")) }
                     Tool(Icons.Rounded.Mic, "Voiceover") { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
@@ -356,6 +368,23 @@ fun EditorScreen(vm: EditorViewModel) {
                 editingStickerId = null
             },
         )
+    }
+
+    project.pips.find { it.id == editingPipId }?.let { pip ->
+        fun update(change: (Pip) -> Pip) =
+            vm.edit { p -> p.copy(pips = p.pips.map { if (it.id == pip.id) change(it) else it }) }
+        ModalBottomSheet({ editingPipId = null }) {
+            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+                Text("Picture in picture", style = MaterialTheme.typography.titleLarge)
+                Text("Drag it on the video to move it.", color = Color.Gray)
+                AdjustSize(pip.size) { s -> update { it.copy(size = s) } }
+                if (pip.hasSound) VolumeSlider("Its sound", pip.volume) { v -> update { it.copy(volume = v) } }
+                TextButton({
+                    vm.edit { p -> p.copy(pips = p.pips.filterNot { it.id == pip.id }) }
+                    editingPipId = null
+                }) { Text("Remove") }
+            }
+        }
     }
 
     if (choosingExport) ModalBottomSheet({ choosingExport = false }) {
@@ -585,6 +614,13 @@ private fun Modifier.scrollFade(state: ScrollState) = drawWithContent {
         Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), 0f, edge),
         size = Size(edge, size.height),
     )
+}
+
+@Composable
+private fun AdjustSize(value: Float, onSet: (Float) -> Unit) {
+    var size by remember(value) { mutableFloatStateOf(value) }
+    Text("Size")
+    Slider(size, { size = it }, valueRange = 0.2f..1f, onValueChangeFinished = { onSet(size) })
 }
 
 @Composable

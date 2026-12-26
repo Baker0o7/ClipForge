@@ -4,6 +4,7 @@ package com.baker.clipforge
 
 import android.net.Uri
 import android.view.LayoutInflater
+import android.view.TextureView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -55,8 +56,14 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Plays the clip list plus the looping music track, on one output timeline. */
-class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPlayer) {
+class PreviewState(
+    val video: ExoPlayer,
+    val music: ExoPlayer,
+    val voice: ExoPlayer,
+    val pip: ExoPlayer,
+) {
     private var voiceId: Long? = null
+    private var pipKey: Any? = null
     var recording by mutableStateOf(false)
     var positionMs by mutableLongStateOf(0L)
     var playing by mutableStateOf(false)
@@ -87,6 +94,7 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPla
         positionMs = target
         syncMusic(force = true)
         syncVoice(force = true)
+        syncPip(force = true)
     }
 
     /** Applies the settings of whichever clip is playing. */
@@ -118,6 +126,27 @@ class PreviewState(val video: ExoPlayer, val music: ExoPlayer, val voice: ExoPla
         positionMs = project.offsetOf(i) + (video.currentPosition / c.speed).toLong()
         syncMusic(force = false)
         syncVoice(force = false)
+        syncPip(force = false)
+    }
+
+    fun syncPip(force: Boolean) {
+        val item = project.pips.find { positionMs >= it.startMs && positionMs < it.endMs }
+        if (item == null) {
+            pip.pause()
+            return
+        }
+        val at = positionMs - item.startMs
+        val key = item.id to item.uri
+        if (key != pipKey) {
+            pipKey = key
+            pip.setMediaItem(MediaItem.fromUri(item.uri))
+            pip.prepare()
+            pip.seekTo(at)
+        } else if (force || abs(pip.currentPosition - at) > 300) {
+            pip.seekTo(at)
+        }
+        pip.volume = if (recording) 0f else item.volume
+        pip.playWhenReady = video.isPlaying
     }
 
     fun syncVoice(force: Boolean) {
@@ -156,6 +185,7 @@ fun rememberPreview(project: Project): PreviewState {
             ExoPlayer.Builder(context).build(),
             ExoPlayer.Builder(context).build(),
             ExoPlayer.Builder(context).build(),
+            ExoPlayer.Builder(context).build(),
         ).apply {
             // Has to be called before prepare() so filters can change during playback.
             video.setVideoEffects(emptyList())
@@ -170,6 +200,7 @@ fun rememberPreview(project: Project): PreviewState {
                 state.playing = isPlaying
                 state.music.playWhenReady = isPlaying
                 state.voice.playWhenReady = isPlaying
+                state.pip.playWhenReady = isPlaying
             }
         }
         val observer = LifecycleEventObserver { _, event ->
@@ -182,6 +213,7 @@ fun rememberPreview(project: Project): PreviewState {
             state.video.release()
             state.music.release()
             state.voice.release()
+            state.pip.release()
         }
     }
 
@@ -212,6 +244,10 @@ fun rememberPreview(project: Project): PreviewState {
         state.applyClip()
     }
     LaunchedEffect(project.voices) { state.syncVoice(force = true) }
+    LaunchedEffect(project.pips) {
+        state.project = project
+        state.syncPip(force = true)
+    }
     LaunchedEffect(state.playing) {
         while (state.playing) {
             state.tick()
@@ -230,6 +266,8 @@ fun PreviewPane(
     onTapVideo: () -> Unit,
     onMoveSticker: (Sticker) -> Unit,
     onTapSticker: (Sticker) -> Unit,
+    onMovePip: (Pip) -> Unit,
+    onTapPip: (Pip) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -266,6 +304,25 @@ fun PreviewPane(
             val guideColor = Color(0xFFFFD60A)
             if (guides.first) Box(Modifier.align(Alignment.Center).width(1.dp).fillMaxHeight().background(guideColor))
             if (guides.second) Box(Modifier.align(Alignment.Center).height(1.dp).fillMaxWidth().background(guideColor))
+            project.pips
+                .find { preview.positionMs >= it.startMs && preview.positionMs < it.endMs }
+                ?.let { item ->
+                    key(item.id) {
+                        Movable(
+                            item.id, item.x, item.y, width, height,
+                            onMoved = { x, y -> onMovePip(item.copy(x = x, y = y)) },
+                            onSnap = { x, y -> guides = x to y },
+                            onTap = { onTapPip(item) },
+                        ) { modifier ->
+                            val w = with(LocalDensity.current) { (item.size * minOf(width, height)).toDp() }
+                            AndroidView(
+                                factory = { TextureView(it).also(preview.pip::setVideoTextureView) },
+                                onRelease = preview.pip::clearVideoTextureView,
+                                modifier = modifier.width(w).height(w * item.aspect),
+                            )
+                        }
+                    }
+                }
             project.stickers
                 .filter { preview.positionMs >= it.startMs && preview.positionMs <= it.endMs }
                 .forEach { item ->

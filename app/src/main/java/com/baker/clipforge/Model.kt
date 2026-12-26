@@ -56,6 +56,22 @@ data class Sticker(
     val endMs: Long = Long.MAX_VALUE,
 )
 
+/** A second video playing over the main one. [aspect] is height divided by width. */
+data class Pip(
+    val id: Long,
+    val uri: Uri,
+    val durationMs: Long,
+    val aspect: Float,
+    val hasSound: Boolean,
+    val startMs: Long,
+    val x: Float = 0.7f,
+    val y: Float = 0.25f,
+    val size: Float = 0.4f,
+    val volume: Float = 1f,
+) {
+    val endMs: Long get() = startMs + durationMs
+}
+
 data class Project(
     val clips: List<Clip> = emptyList(),
     val texts: List<TextItem> = emptyList(),
@@ -74,6 +90,7 @@ data class Project(
     val saturation: Float = 0f,
     /** Sharpening plus a small lift to contrast and colour. */
     val enhance: Boolean = false,
+    val pips: List<Pip> = emptyList(),
     val ratio: Ratio = Ratio.TALL,
 ) {
     val outWidth: Int get() = if (hd) ratio.width * 3 / 2 else ratio.width

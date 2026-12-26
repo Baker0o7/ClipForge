@@ -56,6 +56,12 @@ class Drafts(private val context: Context) {
             .put("hd", p.hd)
             .put("ratio", p.ratio.name)
             .put("enhance", p.enhance)
+            .put("pips", JSONArray(p.pips.map {
+                JSONObject().put("id", it.id).put("uri", it.uri.toString()).put("durationMs", it.durationMs)
+                    .put("aspect", it.aspect.toDouble()).put("hasSound", it.hasSound).put("startMs", it.startMs)
+                    .put("x", it.x.toDouble()).put("y", it.y.toDouble()).put("size", it.size.toDouble())
+                    .put("volume", it.volume.toDouble())
+            }))
             .put("musicStartMs", p.musicStartMs)
             .put("brightness", p.brightness.toDouble())
             .put("contrast", p.contrast.toDouble())
@@ -119,6 +125,14 @@ class Drafts(private val context: Context) {
             hd = json.optBoolean("hd"),
             ratio = runCatching { Ratio.valueOf(json.optString("ratio")) }.getOrDefault(Ratio.TALL),
             enhance = json.optBoolean("enhance"),
+            pips = json.optJSONArray("pips")?.objects().orEmpty().map {
+                Pip(
+                    it.getLong("id"), Uri.parse(it.getString("uri")), it.getLong("durationMs"),
+                    it.getDouble("aspect").toFloat(), it.getBoolean("hasSound"), it.getLong("startMs"),
+                    it.getDouble("x").toFloat(), it.getDouble("y").toFloat(),
+                    it.getDouble("size").toFloat(), it.getDouble("volume").toFloat(),
+                )
+            }.filter { readable(it.uri) },
             musicStartMs = json.optLong("musicStartMs"),
             brightness = json.optDouble("brightness", 0.0).toFloat(),
             contrast = json.optDouble("contrast", 0.0).toFloat(),

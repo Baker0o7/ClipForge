@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.media.MediaMetadataRetriever
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -170,6 +171,7 @@ class Exporter(private val context: Context) {
         }
 
         voiceTrack(p)?.let { tracks += it }
+        if (p.pips.any { it.hasSound && it.startMs < p.durationMs }) tracks += pipSoundTrack(p)
 
         val builder = Composition.Builder(tracks)
             .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
@@ -177,8 +179,9 @@ class Exporter(private val context: Context) {
         // Fade first, so text stays readable through a transition.
         if (p.fades) frameEffects += fade(p)
         // Stickers go first so that text is drawn on top of them.
+        val base = minOf(p.outWidth, p.outHeight)
         val overlays: List<TextureOverlay> =
-            p.stickers.mapNotNull { sticker(it, minOf(p.outWidth, p.outHeight)) } +
+            p.pips.map { pip(it, base) } + p.stickers.mapNotNull { sticker(it, minOf(p.outWidth, p.outHeight)) } +
                 p.texts.map { overlay(it, minOf(p.outWidth, p.outHeight), p.outWidth) }
         if (overlays.isNotEmpty()) frameEffects += OverlayEffect(overlays)
         if (frameEffects.isNotEmpty()) builder.setEffects(Effects(emptyList(), frameEffects))
@@ -231,6 +234,84 @@ class Exporter(private val context: Context) {
             override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
                 val ms = presentationTimeUs / 1000
                 return if (ms >= item.startMs && ms <= item.endMs) shown else hidden
+            }
+        }
+    }
+
+    /** The overlay videos' sound, on one track with silence between them. */
+    private fun pipSoundTrack(p: Project): EditedMediaItemSequence {
+        val track = EditedMediaItemSequence.Builder().experimentalSetForceAudioTrack(true)
+        var cursor = 0L
+        for (pip in p.pips.sortedBy { it.startMs }.filter { it.hasSound && it.startMs < p.durationMs }) {
+            if (pip.startMs > cursor) track.addGap((pip.startMs - cursor) * 1000)
+            val length = minOf(pip.durationMs, p.durationMs - pip.startMs)
+            val item = MediaItem.Builder()
+                .setUri(pip.uri)
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder().setEndPositionMs(length).build()
+                )
+                .build()
+            val audio = mutableListOf<AudioProcessor>()
+            if (pip.volume != 1f) audio += gain(pip.volume)
+            track.addItem(
+                EditedMediaItem.Builder(item)
+                    .setRemoveVideo(true)
+                    .setEffects(Effects(audio, emptyList()))
+                    .build()
+            )
+            cursor = pip.startMs + length
+        }
+        return track.build()
+    }
+
+    /**
+     * Draws the second video by reading its frame for each output frame. Slower than decoding it
+     * as a stream, but it handles any start time, size and position.
+     */
+    private fun pip(item: Pip, base: Int): BitmapOverlay {
+        val width = (item.size * base).toInt().coerceAtLeast(2)
+        val height = (width * item.aspect).toInt().coerceAtLeast(2)
+        val blank = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        fun settings(alpha: Float) = StaticOverlaySettings.Builder()
+            .setBackgroundFrameAnchor(item.x * 2 - 1, 1 - item.y * 2)
+            .setAlphaScale(alpha)
+            .build()
+        val shown = settings(1f)
+        val hidden = settings(0f)
+
+        return object : BitmapOverlay() {
+            private var retriever: MediaMetadataRetriever? = null
+            private var frame: Bitmap? = null
+            private var step = -1L
+
+            private fun visible(ms: Long) = ms >= item.startMs && ms < item.endMs
+
+            override fun getBitmap(presentationTimeUs: Long): Bitmap {
+                val ms = presentationTimeUs / 1000
+                if (!visible(ms)) return blank
+                val wanted = (ms - item.startMs) * 30 / 1000
+                if (wanted != step) {
+                    step = wanted
+                    val source = retriever ?: MediaMetadataRetriever().also {
+                        it.setDataSource(context, item.uri)
+                        retriever = it
+                    }
+                    source.getScaledFrameAtTime(
+                        wanted * 1_000_000 / 30, MediaMetadataRetriever.OPTION_CLOSEST, width, height
+                    )?.let {
+                        frame = if (it.config == Bitmap.Config.ARGB_8888) it
+                        else it.copy(Bitmap.Config.ARGB_8888, false)
+                    }
+                }
+                return frame ?: blank
+            }
+
+            override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings =
+                if (visible(presentationTimeUs / 1000)) shown else hidden
+
+            override fun release() {
+                super.release()
+                retriever?.release()
             }
         }
     }

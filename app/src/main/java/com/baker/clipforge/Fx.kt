@@ -23,6 +23,14 @@ enum class VideoFx(val label: String, val mode: Int) {
     GRID("Four screens", 7),
     VIGNETTE("Vignette", 8),
     PIXEL("Pixelate", 9),
+    WAVE("Wave", 10),
+    FISHEYE("Fisheye", 11),
+    KALEIDO("Kaleidoscope", 12),
+    STRIPS("Three screens", 13),
+    RAINBOW("Rainbow", 14),
+    OUTLINE("Neon outline", 15),
+    OLDFILM("Old film", 16),
+    SWIRL("Swirl", 17),
 }
 
 class FxEffect(private val fx: VideoFx) : GlEffect {
@@ -72,6 +80,22 @@ void main() {
   } else if (uMode == 9) {
     vec2 blocks = vec2(64.0, 64.0 * uAspect);
     uv = (floor(uv * blocks) + 0.5) / blocks;
+  } else if (uMode == 10) {
+    uv.x += 0.025 * sin(uv.y * 18.0 + uTime * 6.2832);
+  } else if (uMode == 11) {
+    vec2 d = uv - 0.5;
+    uv = 0.5 + d * (0.55 + 1.3 * dot(d, d));
+  } else if (uMode == 12) {
+    uv = abs(fract(uv + 0.5) - 0.5) * 1.4 + 0.15;
+  } else if (uMode == 13) {
+    uv.y = fract(uv.y * 3.0) / 3.0 + 0.3333;
+  } else if (uMode == 16) {
+    uv.y += 0.004 * (noise(floor(uTime * 12.0)) - 0.5);
+  } else if (uMode == 17) {
+    vec2 d = (uv - 0.5) * vec2(1.0, uAspect);
+    float a = 2.5 * max(0.0, 0.5 - length(d)) * sin(uTime * 3.14159);
+    d = mat2(cos(a), sin(a), -sin(a), cos(a)) * d;
+    uv = d / vec2(1.0, uAspect) + 0.5;
   }
   vec4 color = texture2D(uTex, uv);
   if (split > 0.0) {
@@ -84,6 +108,19 @@ void main() {
     color.rgb *= 0.92 + 0.08 * sin(uv.y * 800.0);
   } else if (uMode == 8) {
     color.rgb *= 1.0 - smoothstep(0.35, 0.75, distance(vTex, vec2(0.5)));
+  } else if (uMode == 14) {
+    vec3 tint = 0.5 + 0.5 * cos(6.2832 * (vTex.y + uTime * 0.5 + vec3(0.0, 0.33, 0.67)));
+    color.rgb = mix(color.rgb, color.rgb * tint * 1.6, 0.7);
+  } else if (uMode == 15) {
+    vec2 px = vec2(0.004, 0.004 / uAspect);
+    vec3 dx = texture2D(uTex, uv + vec2(px.x, 0.0)).rgb - texture2D(uTex, uv - vec2(px.x, 0.0)).rgb;
+    vec3 dy = texture2D(uTex, uv + vec2(0.0, px.y)).rgb - texture2D(uTex, uv - vec2(0.0, px.y)).rgb;
+    color.rgb = (abs(dx) + abs(dy)) * 1.8;
+  } else if (uMode == 16) {
+    float g = dot(color.rgb, vec3(0.299, 0.587, 0.114));
+    float flicker = 0.9 + 0.1 * noise(floor(uTime * 16.0));
+    float scratch = step(0.997, 1.0 - abs(vTex.x - noise(floor(uTime * 8.0))));
+    color.rgb = vec3(g * 1.1, g * 0.95, g * 0.72) * flicker + scratch * 0.4;
   }
   gl_FragColor = vec4(clamp(color.rgb, 0.0, 1.0), color.a);
 }

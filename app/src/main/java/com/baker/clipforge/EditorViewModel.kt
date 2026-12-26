@@ -102,7 +102,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         undoCount = 0
         redoCount = 0
         val ids = to.clips.map { it.id } + to.texts.map { it.id } +
-            to.voices.map { it.id } + to.stickers.map { it.id }
+            to.voices.map { it.id } + to.stickers.map { it.id } + to.pips.map { it.id }
         nextId = (ids.maxOrNull() ?: 0L) + 1
     }
 
@@ -179,6 +179,41 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun setMusic(uri: Uri) {
         drafts.keepAccess(uri)
         edit { it.copy(music = uri, musicStartMs = 0) }
+    }
+
+    /** A new overlay video replaces any it would overlap, as only one shows at a time. */
+    fun addPip(uri: Uri, atMs: Long) = viewModelScope.launch {
+        val pip = withContext(Dispatchers.IO) { readPip(uri, atMs) }
+        if (pip == null) {
+            message = "That video could not be read"
+            return@launch
+        }
+        drafts.keepAccess(uri)
+        edit { p ->
+            p.copy(pips = p.pips.filterNot { it.startMs < pip.endMs && pip.startMs < it.endMs } + pip)
+        }
+    }
+
+    private fun readPip(uri: Uri, atMs: Long): Pip? {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(getApplication<Application>(), uri)
+            fun read(key: Int) = r.extractMetadata(key)?.toLong() ?: 0
+            val ms = read(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            var w = read(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+            var h = read(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            val turned = read(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0L
+            if (turned) w = h.also { h = w }
+            if (ms < MIN_CLIP_MS || w <= 0 || h <= 0) null
+            else Pip(
+                newId(), uri, ms, h.toFloat() / w,
+                r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != null, atMs,
+            )
+        } catch (e: Exception) {
+            null
+        } finally {
+            r.release()
+        }
     }
 
     fun addSticker(uri: Uri, atMs: Long) {
