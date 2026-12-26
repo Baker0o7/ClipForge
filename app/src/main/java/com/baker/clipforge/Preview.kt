@@ -244,6 +244,10 @@ fun PreviewPane(
             }
             // Catches taps on the picture; text is drawn above it and keeps its own gestures.
             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { currentTapVideo() } })
+            var guides by remember { mutableStateOf(false to false) }
+            val guideColor = Color(0xFFFFD60A)
+            if (guides.first) Box(Modifier.align(Alignment.Center).width(1.dp).fillMaxHeight().background(guideColor))
+            if (guides.second) Box(Modifier.align(Alignment.Center).height(1.dp).fillMaxWidth().background(guideColor))
             project.stickers
                 .filter { preview.positionMs >= it.startMs && preview.positionMs <= it.endMs }
                 .forEach { item ->
