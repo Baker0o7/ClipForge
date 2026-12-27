@@ -12,6 +12,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -87,6 +88,19 @@ class SmokeTest {
             visit("Effects", "4c-effects-panel")
             // Back to a full-size preview after panels of different heights.
             shoot("4d-after-panels")
+            ui { vm.selectedId = null }
+            var before = 0
+            ui { before = vm.project.clips.size; vm.freeze(600) }
+            val frozenBy = SystemClock.elapsedRealtime() + 120_000
+            var freezing = true
+            while (freezing && SystemClock.elapsedRealtime() < frozenBy) {
+                SystemClock.sleep(500)
+                ui { freezing = vm.freezing }
+            }
+            var after = 0
+            ui { Log.i("SmokeTest", "freeze message=${vm.message}"); after = vm.project.clips.size }
+            assertTrue("Freeze frame added no clip", after > before)
+            shoot("4f-freeze")
             ui { vm.selectedId = null }
             ui { vm.addPip(Uri.fromFile(video), 0) }
             ui { vm.edit { it.copy(clips = it.clips.mapIndexed { i, c -> if (i == 1) c.copy(fx = VideoFx.SWIRL) else c }) } }

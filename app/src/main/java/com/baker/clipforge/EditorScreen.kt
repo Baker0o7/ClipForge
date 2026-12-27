@@ -38,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Redo
@@ -336,6 +337,7 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.ContentCut, "Split") { split() }
                     Tool(Icons.Rounded.Crop, "Trim", panel == Panel.TRIM) { toggle(Panel.TRIM) }
                     Tool(Icons.Rounded.Speed, "Speed", panel == Panel.SPEED) { toggle(Panel.SPEED) }
+                    Tool(Icons.Rounded.AcUnit, "Freeze") { preview.video.pause(); vm.freeze(preview.positionMs) }
                     Tool(Icons.Rounded.Delete, "Delete") { vm.deleteSelected() }
                     Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", panel == Panel.CLIP_VOLUME) { toggle(Panel.CLIP_VOLUME) }
@@ -409,6 +411,15 @@ fun EditorScreen(vm: EditorViewModel) {
             title = { Text("Stabilizing $percent%") },
             text = { LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth()) },
             confirmButton = { TextButton({ vm.cancelStabilizing() }) { Text("Cancel") } },
+        )
+    }
+
+    if (vm.freezing) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Freezing frame") },
+            text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
+            confirmButton = {},
         )
     }
 

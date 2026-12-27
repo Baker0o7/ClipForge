@@ -47,6 +47,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     /** Percent done while a clip is being stabilised, otherwise null. */
     var stabilizing by mutableStateOf<Int?>(null)
         private set
+    private val freezer = Freezer(app)
+    var freezing by mutableStateOf(false)
+        private set
     private var recordingFrom = 0L
     var recording by mutableStateOf(false)
         private set
@@ -60,7 +63,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // Files left over from deleted drafts and undone edits.
         drafts.usedFiles()?.let { used ->
-            val kept = listOf(recorder.folder, stabilizer.folder).flatMap { it.listFiles()?.toList().orEmpty() }
+            val kept = listOf(recorder.folder, stabilizer.folder, freezer.folder).flatMap { it.listFiles()?.toList().orEmpty() }
             kept.filterNot { it.absolutePath in used }.forEach { it.delete() }
         }
         draftList = drafts.list()
@@ -282,6 +285,54 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val copy = project.clips[i].copy(id = newId())
         edit { p -> p.copy(clips = p.clips.toMutableList().apply { add(i + 1, copy) }) }
         selectedId = copy.id
+    }
+
+    /** Holds the frame under the playhead as a still clip, cutting the video around it. */
+    fun freeze(atMs: Long) {
+        if (freezing) return
+        var offset = 0L
+        val clip = project.clips.firstOrNull {
+            val inside = atMs < offset + it.outputMs
+            if (!inside) offset += it.outputMs
+            inside
+        } ?: project.clips.lastOrNull() ?: return
+        val cut = (clip.startMs + ((atMs - offset) * clip.speed).toLong()).coerceIn(clip.startMs, clip.endMs)
+        val draft = draftId
+        freezing = true
+        viewModelScope.launch {
+            try {
+                // The very end of a video often has no frame to read.
+                val frame = cut.coerceAtMost(clip.endMs - 50)
+                val file = freezer.run(clip.uri, frame)
+                val still = Clip(
+                    newId(), Uri.fromFile(file), FREEZE_MAX_MS, endMs = FREEZE_MS,
+                    turns = clip.turns, mirrored = clip.mirrored, fill = clip.fill, fx = clip.fx,
+                )
+                if (draftId != draft) return@launch
+                edit { p ->
+                    val i = p.clips.indexOfFirst { it.id == clip.id }
+                    if (i < 0) return@edit p
+                    val clips = p.clips.toMutableList()
+                    when {
+                        cut - clip.startMs < MIN_CLIP_MS -> clips.add(i, still)
+                        clip.endMs - cut < MIN_CLIP_MS -> clips.add(i + 1, still)
+                        else -> {
+                            clips[i] = clip.copy(endMs = cut)
+                            clips.add(i + 1, still)
+                            clips.add(i + 2, clip.copy(id = newId(), startMs = cut))
+                        }
+                    }
+                    p.copy(clips = clips)
+                }
+                selectedId = still.id
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Could not freeze the frame: ${e.message}"
+            } finally {
+                freezing = false
+            }
+        }
     }
 
     fun stabilizeSelected() {

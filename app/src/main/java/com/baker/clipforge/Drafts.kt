@@ -32,7 +32,7 @@ class Drafts(private val context: Context) {
 
     fun delete(id: Long) = fileFor(id).delete()
 
-    /** Voice takes and steadied videos used by any draft, or null if one could not be read and so nothing is safe to remove. */
+    /** Voice takes, steadied videos and freeze frames used by any draft, or null if one could not be read and so nothing is safe to remove. */
     fun usedFiles(): Set<String>? {
         val all = ids().map { load(it) ?: return null }
         return all.flatMap { p -> p.voices.map { it.path } + p.clips.mapNotNull { it.uri.path } }.toSet()
