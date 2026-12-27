@@ -149,7 +149,7 @@ private fun Ruler(durationMs: Long) {
             Text(
                 "%d:%02d".format(second / 60, second % 60),
                 Modifier.offset(x = widthOf(second * 1000L)).wrapContentWidth(unbounded = true),
-                style = MaterialTheme.typography.labelSmall, color = Color.Gray, maxLines = 1,
+                style = MaterialTheme.typography.labelSmall, color = Muted, maxLines = 1,
             )
         }
     }
@@ -165,10 +165,10 @@ private fun Bar(startMs: Long, endMs: Long, label: String, color: Color, onClick
     if (endMs <= startMs) return
     Box(
         Modifier.offset(x = widthOf(startMs)).width(widthOf(endMs - startMs)).fillMaxHeight()
-            .clip(RoundedCornerShape(4.dp)).background(color).clickable(onClick = onClick)
+            .clip(RoundedCornerShape(8.dp)).background(color).clickable(onClick = onClick)
     ) {
         Text(
-            label, Modifier.padding(horizontal = 4.dp), maxLines = 1, overflow = TextOverflow.Clip,
+            label, Modifier.align(Alignment.CenterStart).padding(horizontal = 8.dp), maxLines = 1, overflow = TextOverflow.Clip,
             style = MaterialTheme.typography.labelSmall, color = Color.White,
         )
     }
@@ -182,15 +182,13 @@ private fun ClipStrip(clip: Clip, selected: Boolean, onClick: () -> Unit) {
     val frames by produceState(emptyList<Bitmap>(), clip.uri, clip.startMs, clip.endMs, count) {
         value = withContext(Dispatchers.IO) { frames(context, clip, count.coerceAtMost(24)) }
     }
+    val shape = RoundedCornerShape(10.dp)
     Box(
-        Modifier.width(width).fillMaxHeight().background(Color.DarkGray).clickable(onClick = onClick)
-            .border(
-                if (selected) 3.dp else 1.dp,
-                if (selected) MaterialTheme.colorScheme.primary else Color.Black,
-            )
-            .padding(if (selected) 3.dp else 1.dp)
+        Modifier.width(width).fillMaxHeight().padding(horizontal = 1.dp).clip(shape).background(Raised)
+            .clickable(onClick = onClick)
+            .border(2.dp, if (selected) Color.White else Color.Transparent, shape),
     ) {
-        Row(Modifier.clip(RoundedCornerShape(2.dp))) {
+        Row(Modifier.padding(if (selected) 2.dp else 0.dp).clip(RoundedCornerShape(8.dp))) {
             if (frames.isNotEmpty()) repeat(count) { i ->
                 Image(
                     frames[i * frames.size / count].asImageBitmap(), null,
@@ -200,7 +198,8 @@ private fun ClipStrip(clip: Clip, selected: Boolean, onClick: () -> Unit) {
         }
         Text(
             if (clip.speed == 1f) time(clip.outputMs) else "${time(clip.outputMs)} · ${clip.speed}x",
-            Modifier.align(Alignment.BottomStart).background(Color(0x99000000)).padding(horizontal = 3.dp),
+            Modifier.align(Alignment.BottomStart).padding(4.dp).clip(RoundedCornerShape(6.dp))
+                .background(Color(0x99000000)).padding(horizontal = 4.dp),
             style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1,
         )
     }

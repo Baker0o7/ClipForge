@@ -58,17 +58,17 @@ fun FilterStrip(clip: Clip?, selected: Filter, onPick: (Filter) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
-                    Modifier.size(64.dp, 80.dp).clip(RoundedCornerShape(8.dp)).background(Color.DarkGray)
+                    Modifier.size(64.dp, 80.dp).clip(RoundedCornerShape(14.dp)).background(Color.DarkGray)
                         .border(
                             2.dp,
                             if (filter == selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            RoundedCornerShape(8.dp),
+                            RoundedCornerShape(14.dp),
                         )
                         .padding(2.dp)
                 ) {
                     frame?.let {
                         Image(
-                            it.asImageBitmap(), null, Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)),
+                            it.asImageBitmap(), null, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
                             contentScale = ContentScale.Crop, colorFilter = colors,
                         )
                     }

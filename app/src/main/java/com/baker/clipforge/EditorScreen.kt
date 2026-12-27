@@ -193,12 +193,17 @@ fun EditorScreen(vm: EditorViewModel) {
             return@Column
         }
 
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ preview.video.pause(); vm.closeDraft() }) { Icon(Icons.Rounded.Close, "Back to drafts") }
-            IconButton({ vm.undo() }, enabled = vm.undoCount > 0) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
-            IconButton({ vm.redo() }, enabled = vm.redoCount > 0) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(Raised)
+                    .clickable { preview.video.pause(); vm.closeDraft() },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.Close, "Back to drafts", Modifier.size(20.dp)) }
             Spacer(Modifier.weight(1f))
-            Button({ preview.video.pause(); choosingExport = true }, Modifier.padding(end = 8.dp)) { Text("Export") }
+            GradientButton("Export") { preview.video.pause(); choosingExport = true }
         }
 
         PreviewPane(
@@ -213,15 +218,27 @@ fun EditorScreen(vm: EditorViewModel) {
             modifier = Modifier.weight(1f).fillMaxWidth(),
         )
 
-        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            Text(
-                "${time(preview.positionMs)} / ${time(project.durationMs)}",
-                Modifier.align(Alignment.CenterStart), style = MaterialTheme.typography.labelMedium,
-            )
-            FilledIconButton({ preview.toggle() }, Modifier.align(Alignment.Center)) {
-                Icon(if (preview.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play or pause")
+        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+            Row(Modifier.align(Alignment.CenterStart)) {
+                Text(time(preview.positionMs), style = MaterialTheme.typography.labelLarge)
+                Text(" / ${time(project.durationMs)}", style = MaterialTheme.typography.labelLarge, color = Muted)
             }
-            IconButton({ addVideos() }, Modifier.align(Alignment.CenterEnd)) { Icon(Icons.Rounded.Add, "Add clips") }
+            Box(
+                Modifier.align(Alignment.Center).size(44.dp).clip(CircleShape).background(Color.White)
+                    .clickable { preview.toggle() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (preview.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play or pause",
+                    Modifier.size(28.dp), tint = Color.Black,
+                )
+            }
+            Row(Modifier.align(Alignment.CenterEnd)) {
+                val small = Modifier.size(40.dp)
+                IconButton({ vm.undo() }, small, enabled = vm.undoCount > 0) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
+                IconButton({ vm.redo() }, small, enabled = vm.redoCount > 0) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
+                IconButton({ addVideos() }, small) { Icon(Icons.Rounded.Add, "Add clips") }
+            }
         }
 
         Timeline(
@@ -255,7 +272,7 @@ fun EditorScreen(vm: EditorViewModel) {
                     }
                     var speed by remember(clip.id, clip.speed) { mutableFloatStateOf(clip.speed) }
                     Text("Custom: ${"%.2f".format(speed)}x")
-                    Slider(
+                    AppSlider(
                         speed, { speed = (it * 20).roundToInt() / 20f },
                         valueRange = 0.25f..4f,
                         onValueChangeFinished = { vm.updateSelected { it.copy(speed = speed) } },
@@ -378,7 +395,7 @@ fun EditorScreen(vm: EditorViewModel) {
         ModalBottomSheet({ editingPipId = null }) {
             Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
                 Text("Picture in picture", style = MaterialTheme.typography.titleLarge)
-                Text("Drag it on the video to move it.", color = Color.Gray)
+                Text("Drag it on the video to move it.", color = Muted)
                 AdjustSize(pip.size) { s -> update { it.copy(size = s) } }
                 if (pip.hasSound) VolumeSlider("Its sound", pip.volume) { v -> update { it.copy(volume = v) } }
                 TextButton({
@@ -392,16 +409,25 @@ fun EditorScreen(vm: EditorViewModel) {
     if (choosingExport) ModalBottomSheet({ choosingExport = false }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Text("Export video", style = MaterialTheme.typography.titleLarge)
-            Text("${time(project.durationMs)} · MP4 · ${project.ratio.label}", color = Color.Gray)
-            Row(Modifier.padding(vertical = 12.dp)) {
-                listOf(false to "720p · smaller file", true to "1080p · sharper").forEach { (hd, label) ->
-                    FilterChip(
-                        project.hd == hd, { vm.edit { it.copy(hd = hd) } }, { Text(label) },
-                        Modifier.padding(end = 8.dp),
-                    )
+            Text("${time(project.durationMs)} · MP4 · ${project.ratio.label}", color = Muted)
+            Row(Modifier.padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                listOf(
+                    Triple(false, "720p", "Smaller file"),
+                    Triple(true, "1080p", "Sharper picture"),
+                ).forEach { (hd, size, note) ->
+                    val picked = project.hd == hd
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                            .background(if (picked) Accent.copy(alpha = 0.16f) else Raised)
+                            .border(2.dp, if (picked) Accent else Color.Transparent, RoundedCornerShape(16.dp))
+                            .clickable { vm.edit { it.copy(hd = hd) } }.padding(16.dp),
+                    ) {
+                        Text(size, style = MaterialTheme.typography.titleLarge)
+                        Text(note, color = Muted, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
-            Button({ choosingExport = false; vm.export() }, Modifier.fillMaxWidth()) { Text("Save to gallery") }
+            GradientButton("Save to gallery", Modifier.fillMaxWidth()) { choosingExport = false; vm.export() }
         }
     }
 
@@ -497,7 +523,7 @@ private fun ColumnScope.EmptyState(canUndo: Boolean, onUndo: () -> Unit, onAdd: 
     ) {
         Icon(Icons.Rounded.VideoLibrary, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
         Text("ClipForge", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineMedium)
-        Text("Pick one or more videos to start", Modifier.padding(8.dp), color = Color.Gray)
+        Text("Pick one or more videos to start", Modifier.padding(8.dp), color = Muted)
         Button(onAdd, Modifier.padding(top = 16.dp)) { Text("Add videos") }
         if (canUndo) TextButton(onUndo) { Text("Undo") }
         TextButton(onBack) { Text("Back to drafts") }
@@ -508,8 +534,8 @@ private fun ColumnScope.EmptyState(canUndo: Boolean, onUndo: () -> Unit, onAdd: 
 private fun PanelSheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
     Surface(
         Modifier.fillMaxWidth(),
-        color = Color(0xFF1C1C1E),
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        color = Sheet,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -526,7 +552,7 @@ private fun TrimPanel(clip: Clip, onTrim: (Long, Long) -> Unit) = key(clip.id, c
     var range by remember { mutableStateOf(clip.startMs.toFloat()..clip.endMs.toFloat()) }
     Column {
         Text("Keep ${time(range.start.toLong())} to ${time(range.endInclusive.toLong())}")
-        RangeSlider(
+        AppRangeSlider(
             value = range,
             onValueChange = { range = it },
             valueRange = 0f..clip.sourceMs.toFloat(),
@@ -543,14 +569,14 @@ private fun TrimPanel(clip: Clip, onTrim: (Long, Long) -> Unit) = key(clip.id, c
 private fun VolumeSlider(label: String, value: Float, onSet: (Float) -> Unit) {
     var volume by remember(value) { mutableFloatStateOf(value) }
     Text("$label: ${(volume * 100).toInt()}%")
-    Slider(volume, { volume = it }, onValueChangeFinished = { onSet(volume) })
+    AppSlider(volume, { volume = it }, onValueChangeFinished = { onSet(volume) })
 }
 
 @Composable
 private fun AdjustSlider(label: String, value: Float, limit: Float, onSet: (Float) -> Unit) {
     var current by remember(value) { mutableFloatStateOf(value) }
     Text("$label: ${(current / limit * 100).toInt()}")
-    Slider(current, { current = it }, valueRange = -limit..limit, onValueChangeFinished = { onSet(current) })
+    AppSlider(current, { current = it }, valueRange = -limit..limit, onValueChangeFinished = { onSet(current) })
 }
 
 @Composable
@@ -562,7 +588,7 @@ private fun SongStart(song: Uri, startMs: Long, onSet: (Long) -> Unit) {
     if (length <= 1000) return
     var start by remember(startMs, song) { mutableFloatStateOf(startMs.toFloat()) }
     Text("Song starts at ${time(start.toLong())}")
-    Slider(
+    AppSlider(
         start, { start = it },
         valueRange = 0f..(length - 1000).toFloat(),
         onValueChangeFinished = { onSet(start.toLong()) },
@@ -607,9 +633,9 @@ private fun StickerSheet(
                 }) { Text("Done") }
             }
             Text("Size")
-            Slider(size, { size = it }, valueRange = 0.1f..1f)
+            AppSlider(size, { size = it }, valueRange = 0.1f..1f)
             Text("Visible ${time(range.start.toLong())} to ${time(range.endInclusive.toLong())}")
-            RangeSlider(range, { range = it }, valueRange = 0f..total)
+            AppRangeSlider(range, { range = it }, valueRange = 0f..total)
         }
     }
 }
@@ -631,7 +657,7 @@ private fun Modifier.scrollFade(state: ScrollState) = drawWithContent {
 private fun AdjustSize(value: Float, onSet: (Float) -> Unit) {
     var size by remember(value) { mutableFloatStateOf(value) }
     Text("Size")
-    Slider(size, { size = it }, valueRange = 0.2f..1f, onValueChangeFinished = { onSet(size) })
+    AppSlider(size, { size = it }, valueRange = 0.2f..1f, onValueChangeFinished = { onSet(size) })
 }
 
 @Composable
@@ -643,25 +669,28 @@ private fun Tool(
     onClick: () -> Unit,
 ) {
     val tint = when {
-        !enabled -> Color.DarkGray
-        active -> MaterialTheme.colorScheme.primary
+        !enabled -> Color(0xFF55555E)
+        active -> Accent
         else -> Color.White
     }
     Column(
-        Modifier.clickable(enabled = enabled, onClick = onClick).widthIn(min = 72.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+        Modifier.clip(RoundedCornerShape(16.dp)).clickable(enabled = enabled, onClick = onClick)
+            .widthIn(min = 68.dp).padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, tint = tint)
-        Text(label, color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                .background(if (active) Accent.copy(alpha = 0.18f) else Sheet),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(22.dp), tint = tint) }
+        Text(label, Modifier.padding(top = 4.dp), color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
 
 @Composable
 private fun <T> Chips(options: List<T>, label: (T) -> String, selected: T?, onPick: (T) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState())) {
-        options.forEach {
-            FilterChip(it == selected, { onPick(it) }, { Text(label(it)) }, Modifier.padding(end = 6.dp))
-        }
+        options.forEach { Pill(label(it), it == selected) { onPick(it) } }
     }
 }
 
@@ -718,19 +747,15 @@ private fun TextDialog(
             Text("Font")
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 TextFont.entries.forEach {
-                    FilterChip(
-                        font == it, { font = it },
-                        { Text(it.label, fontFamily = FontFamily(it.typeface)) },
-                        Modifier.padding(end = 6.dp),
-                    )
+                    Pill(it.label, font == it, FontFamily(it.typeface)) { font = it }
                 }
             }
             Text("Animation")
             Chips(TextAnim.entries, { it.label }, anim) { anim = it }
             Text("Size")
-            Slider(size, { size = it }, valueRange = 0.04f..0.2f)
+            AppSlider(size, { size = it }, valueRange = 0.04f..0.2f)
             Text("Visible ${time(range.start.toLong())} to ${time(range.endInclusive.toLong())}")
-            RangeSlider(range, { range = it }, valueRange = 0f..total)
+            AppRangeSlider(range, { range = it }, valueRange = 0f..total)
         }
     }
 }
