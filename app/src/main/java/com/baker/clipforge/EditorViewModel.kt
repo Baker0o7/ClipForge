@@ -52,6 +52,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val freezer = Freezer(app)
     var freezing by mutableStateOf(false)
         private set
+    private val transcriber = Transcriber(app)
+    private val reframer = Reframer(app)
+    private var thinking: Job? = null
+    /** What the captioning or reframing work is doing and how far along, or null when idle. */
+    var working by mutableStateOf<Pair<String, Int>?>(null)
+        private set
     private val speaker = Speaker(app)
     var speaking by mutableStateOf(false)
         private set
@@ -68,7 +74,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // Files left over from deleted drafts and undone edits.
         drafts.usedFiles()?.let { used ->
-            val kept = listOf(recorder.folder, stabilizer.folder, freezer.folder).flatMap { it.listFiles()?.toList().orEmpty() }
+            val kept = listOf(recorder.folder, stabilizer.folder, freezer.folder, reframer.folder).flatMap { it.listFiles()?.toList().orEmpty() }
             kept.filterNot { it.absolutePath in used }.forEach { it.delete() }
         }
         draftList = drafts.list()
@@ -109,7 +115,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         future.clear()
         undoCount = 0
         redoCount = 0
-        val ids = to.clips.map { it.id } + to.texts.map { it.id } +
+        val ids = to.clips.map { it.id } + to.texts.map { it.id } + to.captions.map { it.id } +
             to.voices.map { it.id } + to.stickers.map { it.id } + to.pips.map { it.id }
         nextId = (ids.maxOrNull() ?: 0L) + 1
     }
@@ -398,6 +404,87 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 speaking = false
             }
         }
+    }
+
+    fun generateCaptions(language: SpeechLanguage, model: SpeechModel) {
+        if (working != null) return
+        val draft = draftId
+        val from = project
+        working = "Getting ready" to 0
+        thinking = viewModelScope.launch {
+            try {
+                val words = transcriber.words(from, model, language) { stage, percent -> working = stage to percent }
+                if (draftId != draft) return@launch
+                if (words.isEmpty()) {
+                    message = "No speech was found"
+                } else {
+                    val lines = toCaptions(words, ::newId)
+                    edit { it.copy(captions = lines) }
+                    message = "${lines.size} caption lines added"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // Throwable, so that running out of memory is reported rather than closing the app.
+                Log.e("ClipForge", "Captions failed", e)
+                message = "Could not make captions: ${e.message}"
+            } finally {
+                working = null
+            }
+        }
+    }
+
+    /** Crops clips to the video's shape, following faces or movement. A wide video becomes 9:16. */
+    fun reframe(only: Long?) {
+        if (working != null) return
+        val draft = draftId
+        val targets = project.clips.filter { only == null || it.id == only }
+        val ratio = if (project.ratio == Ratio.WIDE) Ratio.TALL else project.ratio
+        working = "Finding the subject" to 0
+        thinking = viewModelScope.launch {
+            try {
+                val results = mutableMapOf<Long, Clip>()
+                var faces = 0
+                var turned = 0
+                targets.forEachIndexed { i, clip ->
+                    if (clip.turns != 0) {
+                        turned++
+                        return@forEachIndexed
+                    }
+                    val done = reframer.run(clip, ratio.width.toFloat() / ratio.height) {
+                        working = "Following the subject" to (i * 100 + it) / targets.size
+                    } ?: return@forEachIndexed
+                    val uri = Uri.fromFile(done.file)
+                    val ms = withContext(Dispatchers.IO) { durationOf(uri) }
+                        ?: error("The reframed video could not be read")
+                    faces += done.facesSeen
+                    results[clip.id] = clip.copy(
+                        uri = uri, sourceMs = ms, startMs = 0, endMs = ms,
+                        fill = true, zoom = 1f, panX = 0f, panY = 0f,
+                    )
+                }
+                if (draftId != draft) return@launch
+                if (results.isEmpty()) {
+                    message = if (turned > 0) "Undo the rotation first, then reframe"
+                    else "Already the right shape, so nothing to reframe"
+                } else {
+                    edit { p -> p.copy(ratio = ratio, clips = p.clips.map { results[it.id] ?: it }) }
+                    message = (if (faces > 0) "Reframed on faces" else "No face found, followed movement") +
+                        ". Undo to compare."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e("ClipForge", "Reframe failed", e)
+                message = "Could not reframe: ${e.message}"
+            } finally {
+                working = null
+            }
+        }
+    }
+
+    fun cancelWork() {
+        thinking?.cancel()
     }
 
     fun startRecording(atMs: Long): Boolean {

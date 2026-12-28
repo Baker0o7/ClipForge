@@ -362,6 +362,25 @@ fun PreviewPane(
                         }
                     }
                 }
+            project.captions.at(preview.positionMs)?.let { caption ->
+                val active = caption.wordAt(preview.positionMs)
+                val size = project.captionSize * minOf(width, height)
+                val image = remember(caption, active, size, width, project.captionColor) {
+                    captionBitmap(caption, active, size, width * 9 / 10, project.captionColor).asImageBitmap()
+                }
+                Image(
+                    image, caption.text,
+                    Modifier.layout { measurable, constraints ->
+                        val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                        layout(constraints.maxWidth, 0) {
+                            p.place((width - p.width) / 2, (project.captionY * height - p.height / 2f).roundToInt())
+                        }
+                    }.requiredSize(
+                        with(LocalDensity.current) { image.width.toDp() },
+                        with(LocalDensity.current) { image.height.toDp() },
+                    ),
+                )
+            }
             project.texts
                 .filter { preview.positionMs >= it.startMs && preview.positionMs <= it.endMs }
                 .forEach { item ->

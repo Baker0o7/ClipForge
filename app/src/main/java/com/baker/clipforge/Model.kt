@@ -108,6 +108,11 @@ data class Project(
     val enhance: Boolean = false,
     val pips: List<Pip> = emptyList(),
     val ratio: Ratio = Ratio.TALL,
+    val captions: List<Caption> = emptyList(),
+    val captionColor: Int = 0xFFFFD60A.toInt(),
+    /** Height of the caption's centre and its lettering size, as fractions of the frame. */
+    val captionY: Float = 0.76f,
+    val captionSize: Float = 0.07f,
 ) {
     val outWidth: Int get() = if (hd) ratio.width * 3 / 2 else ratio.width
     val outHeight: Int get() = if (hd) ratio.height * 3 / 2 else ratio.height

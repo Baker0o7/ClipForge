@@ -56,6 +56,14 @@ class Drafts(private val context: Context) {
             .put("hd", p.hd)
             .put("ratio", p.ratio.name)
             .put("enhance", p.enhance)
+            .put("captionColor", p.captionColor)
+            .put("captionY", p.captionY.toDouble())
+            .put("captionSize", p.captionSize.toDouble())
+            .put("captions", JSONArray(p.captions.map { c ->
+                JSONObject().put("id", c.id).put("words", JSONArray(c.words.map {
+                    JSONObject().put("text", it.text).put("startMs", it.startMs).put("endMs", it.endMs)
+                }))
+            }))
             .put("pips", JSONArray(p.pips.map {
                 JSONObject().put("id", it.id).put("uri", it.uri.toString()).put("durationMs", it.durationMs)
                     .put("aspect", it.aspect.toDouble()).put("hasSound", it.hasSound).put("startMs", it.startMs)
@@ -130,6 +138,14 @@ class Drafts(private val context: Context) {
             hd = json.optBoolean("hd"),
             ratio = runCatching { Ratio.valueOf(json.optString("ratio")) }.getOrDefault(Ratio.TALL),
             enhance = json.optBoolean("enhance"),
+            captionColor = json.optInt("captionColor", 0xFFFFD60A.toInt()),
+            captionY = json.optDouble("captionY", 0.76).toFloat(),
+            captionSize = json.optDouble("captionSize", 0.07).toFloat(),
+            captions = json.optJSONArray("captions")?.objects().orEmpty().map { c ->
+                Caption(c.getLong("id"), c.getJSONArray("words").objects().map {
+                    Word(it.getString("text"), it.getLong("startMs"), it.getLong("endMs"))
+                })
+            }.filter { it.words.isNotEmpty() },
             pips = json.optJSONArray("pips")?.objects().orEmpty().map {
                 Pip(
                     it.getLong("id"), Uri.parse(it.getString("uri")), it.getLong("durationMs"),

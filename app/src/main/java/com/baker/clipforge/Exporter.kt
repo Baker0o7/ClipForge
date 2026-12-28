@@ -194,7 +194,8 @@ class Exporter(private val context: Context) {
         val base = minOf(p.outWidth, p.outHeight)
         val overlays: List<TextureOverlay> =
             p.pips.map { pip(it, base) } + p.stickers.mapNotNull { sticker(it, minOf(p.outWidth, p.outHeight)) } +
-                p.texts.map { overlay(it, minOf(p.outWidth, p.outHeight), p.outWidth) }
+                p.texts.map { overlay(it, minOf(p.outWidth, p.outHeight), p.outWidth) } +
+                listOfNotNull(if (p.captions.isEmpty()) null else captions(p))
         if (overlays.isNotEmpty()) frameEffects += OverlayEffect(overlays)
         if (frameEffects.isNotEmpty()) builder.setEffects(Effects(emptyList(), frameEffects))
         return builder.build()
@@ -224,6 +225,37 @@ class Exporter(private val context: Context) {
             )
         }
         return listOf(move, cover)
+    }
+
+    /** One overlay for all the subtitles, redrawn only when the spoken word changes. */
+    private fun captions(p: Project): BitmapOverlay {
+        val blank = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        fun settings(alpha: Float) = StaticOverlaySettings.Builder()
+            .setBackgroundFrameAnchor(0f, 1 - p.captionY * 2)
+            .setAlphaScale(alpha)
+            .build()
+        val shown = settings(1f)
+        val hidden = settings(0f)
+        val size = p.captionSize * minOf(p.outWidth, p.outHeight)
+
+        return object : BitmapOverlay() {
+            private var drawn: Pair<Long, Int>? = null
+            private var bitmap = blank
+
+            override fun getBitmap(presentationTimeUs: Long): Bitmap {
+                val ms = presentationTimeUs / 1000
+                val caption = p.captions.at(ms) ?: return blank
+                val key = caption.id to caption.wordAt(ms)
+                if (key != drawn) {
+                    drawn = key
+                    bitmap = captionBitmap(caption, key.second, size, p.outWidth * 9 / 10, p.captionColor)
+                }
+                return bitmap
+            }
+
+            override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings =
+                if (p.captions.at(presentationTimeUs / 1000) != null) shown else hidden
+        }
     }
 
     private fun fade(p: Project) = RgbMatrix { presentationTimeUs, _ ->

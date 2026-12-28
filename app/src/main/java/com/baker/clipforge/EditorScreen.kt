@@ -41,6 +41,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -174,6 +176,7 @@ fun EditorScreen(vm: EditorViewModel) {
             if (result == SnackbarResult.ActionPerformed && vm.project === after) vm.undo()
         }
     }
+    var captioning by remember { mutableStateOf(false) }
     var choosingExport by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     fun split() {
@@ -192,8 +195,8 @@ fun EditorScreen(vm: EditorViewModel) {
         }
     }
     val view = LocalView.current
-    DisposableEffect(vm.exporting, vm.stabilizing != null) {
-        view.keepScreenOn = vm.exporting || vm.stabilizing != null
+    DisposableEffect(vm.exporting, vm.stabilizing != null, vm.working != null) {
+        view.keepScreenOn = vm.exporting || vm.stabilizing != null || vm.working != null
         onDispose { view.keepScreenOn = false }
     }
 
@@ -383,6 +386,11 @@ fun EditorScreen(vm: EditorViewModel) {
             Row(Modifier.weight(1f).scrollFade(tools).horizontalScroll(tools)) {
                 if (clip == null) {
                     Tool(Icons.Rounded.TextFields, "Text") { newText() }
+                    Tool(Icons.Rounded.ClosedCaption, "Captions", project.captions.isNotEmpty()) {
+                        preview.video.pause()
+                        captioning = true
+                    }
+                    Tool(Icons.Rounded.Face, "Reframe") { preview.video.pause(); vm.reframe(null) }
                     Tool(Icons.Rounded.AddPhotoAlternate, "Sticker") { addSticker() }
                     Tool(Icons.Rounded.MusicNote, "Music") { pickMusic.launch(arrayOf("audio/*")) }
                     Tool(Icons.Rounded.AutoAwesome, "Effects") {
@@ -418,6 +426,7 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.AutoAwesome, "Effects", panel == Panel.EFFECTS) { toggle(Panel.EFFECTS) }
                     Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
                     Tool(Icons.Rounded.AcUnit, "Freeze") { preview.video.pause(); vm.freeze(preview.positionMs) }
+                    Tool(Icons.Rounded.Face, "Reframe") { preview.video.pause(); vm.reframe(clip.id) }
                     Tool(Icons.Rounded.AspectRatio, "Fill", clip.fill) { vm.updateSelected { it.copy(fill = !it.fill) } }
                     Tool(Icons.Rounded.RotateRight, "Rotate") { vm.updateSelected { it.copy(turns = (it.turns + 1) % 4) } }
                     Tool(Icons.Rounded.Flip, "Mirror") { vm.updateSelected { it.copy(mirrored = !it.mirrored) } }
@@ -497,6 +506,17 @@ fun EditorScreen(vm: EditorViewModel) {
             title = { Text("Stabilizing $percent%") },
             text = { LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth()) },
             confirmButton = { TextButton({ vm.cancelStabilizing() }) { Text("Cancel") } },
+        )
+    }
+
+    if (captioning) CaptionSheet(vm, { captioning = false }) { preview.seek(it) }
+
+    vm.working?.let { (stage, percent) ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("$stage $percent%") },
+            text = { LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth()) },
+            confirmButton = { TextButton({ vm.cancelWork() }) { Text("Cancel") } },
         )
     }
 
