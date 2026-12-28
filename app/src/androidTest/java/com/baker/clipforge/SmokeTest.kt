@@ -37,11 +37,11 @@ class SmokeTest {
         var target = device.wait(Until.findObject(By.text(label)), 3000)
         // Tools further along the toolbar are off screen: swipe one way, then back.
         val y = device.displayHeight * 905 / 1000
-        val right = device.displayWidth * 7 / 10
-        val left = device.displayWidth * 3 / 10
+        val right = device.displayWidth * 6 / 10
+        val left = device.displayWidth * 4 / 10
         var swipes = 0
-        while (target == null && swipes < 18) {
-            if (swipes < 6) device.swipe(right, y, left, y, 120) else device.swipe(left, y, right, y, 120)
+        while (target == null && swipes < 36) {
+            if (swipes < 12) device.swipe(right, y, left, y, 120) else device.swipe(left, y, right, y, 120)
             swipes++
             target = device.wait(Until.findObject(By.text(label)), 1000)
         }
