@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -140,4 +141,17 @@ fun AppRangeSlider(
             )
         },
     )
+}
+
+/** Label, slider and value on one line, so that panels stay short and the video stays large. */
+@Composable
+fun SliderRow(label: String, readout: String, slider: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(84.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Box(Modifier.weight(1f)) { slider() }
+        Text(
+            readout, Modifier.width(56.dp).padding(start = 8.dp), color = Muted, maxLines = 1,
+            style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End,
+        )
+    }
 }

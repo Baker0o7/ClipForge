@@ -15,6 +15,9 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Animation
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -55,6 +58,7 @@ fun Timeline(
     onText: (TextItem) -> Unit,
     onSticker: (Sticker) -> Unit,
     onPip: (Pip) -> Unit,
+    onTransition: (Long) -> Unit,
 ) {
     val scroll = rememberScrollState()
     var zoom by rememberSaveable { mutableFloatStateOf(DEFAULT_ZOOM) }
@@ -103,10 +107,25 @@ fun Timeline(
                     .pointerInput(Unit) { detectTapGestures { onSelect(null) } }
             ) {
                 Ruler(project.durationMs)
-                Row(Modifier.height(FRAME)) {
-                    project.clips.forEach { clip ->
-                        key(clip.id) {
-                            ClipStrip(clip, clip.id == selectedId) { onSelect(clip.id) }
+                Box {
+                    Row(Modifier.height(FRAME)) {
+                        project.clips.forEach { clip ->
+                            key(clip.id) {
+                                ClipStrip(clip, clip.id == selectedId) { onSelect(clip.id) }
+                            }
+                        }
+                    }
+                    // A button on every cut, lit when that cut has a transition.
+                    for (i in 1 until project.clips.size) {
+                        val into = project.clips[i]
+                        Box(
+                            Modifier.offset(x = widthOf(project.offsetOf(i)) - 11.dp, y = (FRAME - 22.dp) / 2)
+                                .size(22.dp).clip(RoundedCornerShape(6.dp))
+                                .background(if (into.transition == Transition.NONE) Color.White else Accent)
+                                .clickable { onTransition(into.id) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Animation, "Transition", Modifier.size(15.dp), tint = Color.Black)
                         }
                     }
                 }

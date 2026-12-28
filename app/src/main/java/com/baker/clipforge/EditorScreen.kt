@@ -83,6 +83,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, ADJUST, SOUND, RATIO, EFFECTS, TRANSITION, ZOOM, VOICE_FX }
 
@@ -161,6 +162,18 @@ fun EditorScreen(vm: EditorViewModel) {
         }
     }
 
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    fun deleteClip() {
+        vm.deleteSelected()
+        val after = vm.project
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar("Clip deleted", "Undo", duration = SnackbarDuration.Short)
+            // Only if nothing else has changed since, so it can't undo the wrong thing.
+            if (result == SnackbarResult.ActionPerformed && vm.project === after) vm.undo()
+        }
+    }
     var choosingExport by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     fun split() {
@@ -209,6 +222,7 @@ fun EditorScreen(vm: EditorViewModel) {
             GradientButton("Export") { preview.video.pause(); choosingExport = true }
         }
 
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         PreviewPane(
             preview, project,
             onMoveText = { moved -> vm.edit { p -> p.copy(texts = p.texts.map { if (it.id == moved.id) moved else it }) } },
@@ -218,8 +232,10 @@ fun EditorScreen(vm: EditorViewModel) {
             onTapSticker = { preview.video.pause(); editingStickerId = it.id },
             onMovePip = { moved -> vm.edit { p -> p.copy(pips = p.pips.map { if (it.id == moved.id) moved else it }) } },
             onTapPip = { preview.video.pause(); editingPipId = it.id },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
         )
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        }
 
         Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
             Row(Modifier.align(Alignment.CenterStart)) {
@@ -262,6 +278,11 @@ fun EditorScreen(vm: EditorViewModel) {
             onText = { preview.video.pause(); editingText = it },
             onSticker = { preview.video.pause(); editingStickerId = it.id },
             onPip = { preview.video.pause(); editingPipId = it.id },
+            onTransition = { id ->
+                preview.video.pause()
+                vm.selectedId = id
+                panel = Panel.TRANSITION
+            },
         )
 
         if (panel != Panel.NONE) PanelSheet(panel.title, { panel = Panel.NONE }) {
@@ -274,12 +295,13 @@ fun EditorScreen(vm: EditorViewModel) {
                         vm.updateSelected { it.copy(speed = s) }
                     }
                     var speed by remember(clip.id, clip.speed) { mutableFloatStateOf(clip.speed) }
-                    Text("Custom: ${"%.2f".format(speed)}x")
-                    AppSlider(
-                        speed, { speed = (it * 20).roundToInt() / 20f },
-                        valueRange = 0.25f..4f,
-                        onValueChangeFinished = { vm.updateSelected { it.copy(speed = speed) } },
-                    )
+                    SliderRow("Custom", "${"%.2f".format(speed)}x") {
+                        AppSlider(
+                            speed, { speed = (it * 20).roundToInt() / 20f },
+                            valueRange = 0.25f..4f,
+                            onValueChangeFinished = { vm.updateSelected { it.copy(speed = speed) } },
+                        )
+                    }
                 }
                 Panel.CLIP_VOLUME -> if (clip != null) VolumeSlider("This clip", clip.volume) { v ->
                     vm.updateSelected { it.copy(volume = v) }
@@ -352,9 +374,13 @@ fun EditorScreen(vm: EditorViewModel) {
         }
 
         // A different toolbar while a clip is selected.
-        key(clip != null) {
+        // Hidden while a panel is open, which gives the video that room back.
+        if (panel == Panel.NONE) key(clip != null) {
             val tools = rememberScrollState()
-            Row(Modifier.fillMaxWidth().scrollFade(tools).horizontalScroll(tools).padding(vertical = 4.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            // Stays put, so there is always a way back however far the tools are scrolled.
+            if (clip != null) Tool(Icons.Rounded.KeyboardArrowDown, "Done") { vm.selectedId = null }
+            Row(Modifier.weight(1f).scrollFade(tools).horizontalScroll(tools)) {
                 if (clip == null) {
                     Tool(Icons.Rounded.TextFields, "Text") { newText() }
                     Tool(Icons.Rounded.AddPhotoAlternate, "Sticker") { addSticker() }
@@ -381,18 +407,17 @@ fun EditorScreen(vm: EditorViewModel) {
                     }
                     Tool(Icons.Rounded.Gradient, "Fades", project.fades) { vm.edit { it.copy(fades = !it.fades) } }
                 } else {
-                    Tool(Icons.Rounded.KeyboardArrowDown, "Done") { vm.selectedId = null }
                     Tool(Icons.Rounded.ContentCut, "Split") { split() }
                     Tool(Icons.Rounded.Crop, "Trim", panel == Panel.TRIM) { toggle(Panel.TRIM) }
                     Tool(Icons.Rounded.Speed, "Speed", panel == Panel.SPEED) { toggle(Panel.SPEED) }
-                    Tool(Icons.Rounded.AcUnit, "Freeze") { preview.video.pause(); vm.freeze(preview.positionMs) }
+                    Tool(Icons.Rounded.Delete, "Delete") { deleteClip() }
                     Tool(Icons.Rounded.Animation, "Transition", panel == Panel.TRANSITION) { toggle(Panel.TRANSITION) }
                     Tool(Icons.Rounded.ZoomIn, "Zoom", panel == Panel.ZOOM) { toggle(Panel.ZOOM) }
                     Tool(Icons.Rounded.RecordVoiceOver, "Voice FX", panel == Panel.VOICE_FX) { toggle(Panel.VOICE_FX) }
-                    Tool(Icons.Rounded.Delete, "Delete") { vm.deleteSelected() }
-                    Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", panel == Panel.CLIP_VOLUME) { toggle(Panel.CLIP_VOLUME) }
                     Tool(Icons.Rounded.AutoAwesome, "Effects", panel == Panel.EFFECTS) { toggle(Panel.EFFECTS) }
+                    Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
+                    Tool(Icons.Rounded.AcUnit, "Freeze") { preview.video.pause(); vm.freeze(preview.positionMs) }
                     Tool(Icons.Rounded.AspectRatio, "Fill", clip.fill) { vm.updateSelected { it.copy(fill = !it.fill) } }
                     Tool(Icons.Rounded.RotateRight, "Rotate") { vm.updateSelected { it.copy(turns = (it.turns + 1) % 4) } }
                     Tool(Icons.Rounded.Flip, "Mirror") { vm.updateSelected { it.copy(mirrored = !it.mirrored) } }
@@ -403,6 +428,7 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.AutoMirrored.Rounded.ArrowBack, "Move left", enabled = project.clips.firstOrNull() != clip) { vm.move(-1) }
                     Tool(Icons.AutoMirrored.Rounded.ArrowForward, "Move right", enabled = project.clips.lastOrNull() != clip) { vm.move(1) }
                 }
+            }
             }
         }
     }
@@ -615,13 +641,10 @@ private fun ZoomPanel(clip: Clip, onSet: (Float, Float, Float) -> Unit) = key(cl
     var y by remember { mutableFloatStateOf(clip.panY) }
     fun save() = onSet(zoom, x, y)
     Column {
-        Text("Zoom: ${"%.1f".format(zoom)}x")
-        AppSlider(zoom, { zoom = it }, 1f..3f, ::save)
+        SliderRow("Zoom", "${"%.1f".format(zoom)}x") { AppSlider(zoom, { zoom = it }, 1f..3f, ::save) }
         if (zoom > 1f) {
-            Text("Left to right")
-            AppSlider(x, { x = it }, -1f..1f, ::save)
-            Text("Top to bottom")
-            AppSlider(y, { y = it }, -1f..1f, ::save)
+            SliderRow("Sideways", "${(x * 100).toInt()}") { AppSlider(x, { x = it }, -1f..1f, ::save) }
+            SliderRow("Up / down", "${(y * 100).toInt()}") { AppSlider(y, { y = it }, -1f..1f, ::save) }
         }
         TextButton({ onSet(1f, 0f, 0f) }) { Text("Reset") }
     }
@@ -648,15 +671,17 @@ private fun TrimPanel(clip: Clip, onTrim: (Long, Long) -> Unit) = key(clip.id, c
 @Composable
 private fun VolumeSlider(label: String, value: Float, onSet: (Float) -> Unit) {
     var volume by remember(value) { mutableFloatStateOf(value) }
-    Text("$label: ${(volume * 100).toInt()}%")
-    AppSlider(volume, { volume = it }, onValueChangeFinished = { onSet(volume) })
+    SliderRow(label, "${(volume * 100).toInt()}%") {
+        AppSlider(volume, { volume = it }, onValueChangeFinished = { onSet(volume) })
+    }
 }
 
 @Composable
 private fun AdjustSlider(label: String, value: Float, limit: Float, onSet: (Float) -> Unit) {
     var current by remember(value) { mutableFloatStateOf(value) }
-    Text("$label: ${(current / limit * 100).toInt()}")
-    AppSlider(current, { current = it }, valueRange = -limit..limit, onValueChangeFinished = { onSet(current) })
+    SliderRow(label, "${(current / limit * 100).toInt()}") {
+        AppSlider(current, { current = it }, valueRange = -limit..limit, onValueChangeFinished = { onSet(current) })
+    }
 }
 
 @Composable
@@ -667,12 +692,13 @@ private fun SongStart(song: Uri, startMs: Long, onSet: (Long) -> Unit) {
     }
     if (length <= 1000) return
     var start by remember(startMs, song) { mutableFloatStateOf(startMs.toFloat()) }
-    Text("Song starts at ${time(start.toLong())}")
-    AppSlider(
-        start, { start = it },
-        valueRange = 0f..(length - 1000).toFloat(),
-        onValueChangeFinished = { onSet(start.toLong()) },
-    )
+    SliderRow("Song from", time(start.toLong())) {
+        AppSlider(
+            start, { start = it },
+            valueRange = 0f..(length - 1000).toFloat(),
+            onValueChangeFinished = { onSet(start.toLong()) },
+        )
+    }
 }
 
 private fun songLength(context: Context, uri: Uri): Long {
