@@ -65,7 +65,12 @@ fun CaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit, onSeek: (Long) -> U
     fun Choices() {
         Text("Language", style = MaterialTheme.typography.titleSmall)
         Row(Modifier.horizontalScroll(rememberScrollState())) {
-            SpeechLanguage.entries.forEach { Pill(it.label, it == language) { language = it } }
+            SpeechLanguage.entries.forEach { Pill(it.label, it == language) {
+                    language = it
+                    // The small model is much weaker at Arabic.
+                    if (it == SpeechLanguage.ARABIC) model = SpeechModel.BETTER
+                }
+            }
         }
         Text("Quality", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
         Row {

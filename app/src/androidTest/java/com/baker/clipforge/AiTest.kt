@@ -89,8 +89,8 @@ class AiTest {
             // Arabic is reported and pictured; a synthetic voice is too rough to hold to exact words.
             ui { vm.newDraft(listOf(arabic)) }
             waitUntil("Import", 1) { vm.project.clips.isNotEmpty() }
-            ui { vm.generateCaptions(SpeechLanguage.ARABIC, SpeechModel.FAST) }
-            waitUntil("Arabic captions", 15) { vm.working == null }
+            ui { vm.generateCaptions(SpeechLanguage.ARABIC, SpeechModel.BETTER) }
+            waitUntil("Arabic captions", 25) { vm.working == null }
             var spoken = ""
             ui { spoken = vm.project.captions.joinToString(" | ") { it.text } }
             Log.i("AiTest", "arabic: $spoken")
