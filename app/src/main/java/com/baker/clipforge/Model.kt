@@ -7,7 +7,7 @@ const val MIN_CLIP_MS = 300L
 const val FADE_MS = 250L
 
 /** A recorded take, placed at [startMs] on the output timeline. */
-data class Voice(val id: Long, val path: String, val startMs: Long, val durationMs: Long) {
+data class Voice(val id: Long, val path: String, val startMs: Long, val durationMs: Long, val textId: Long? = null) {
     val endMs: Long get() = startMs + durationMs
 }
 
@@ -25,6 +25,8 @@ data class Clip(
     /** Crop to cover the whole frame instead of letterboxing. */
     val fill: Boolean = false,
     val fx: VideoFx = VideoFx.NONE,
+    /** How the video cuts from the previous clip into this one. */
+    val transition: Transition = Transition.NONE,
 ) {
     /** Length on the output timeline, after speed. */
     val outputMs: Long get() = ((endMs - startMs) / speed).toLong()

@@ -102,6 +102,25 @@ class SmokeTest {
             assertTrue("Freeze frame added no clip", after > before)
             shoot("4f-freeze")
             ui { vm.selectedId = null }
+            ui { vm.selectedId = vm.project.clips[1].id }
+            visit("Transition", "4g-transition")
+            ui {
+                vm.edit {
+                    it.copy(clips = it.clips.mapIndexed { i, c ->
+                        if (i == 0) c else c.copy(transition = Transition.entries[1 + (i - 1) % 5])
+                    })
+                }
+                vm.selectedId = null
+                vm.speak(vm.project.texts.first())
+            }
+            val spokenBy = SystemClock.elapsedRealtime() + 60_000
+            var speaking = true
+            while (speaking && SystemClock.elapsedRealtime() < spokenBy) {
+                SystemClock.sleep(500)
+                ui { speaking = vm.speaking }
+            }
+            // A virtual phone may have no voice installed, so this is reported rather than required.
+            ui { Log.i("SmokeTest", "speech takes=${vm.project.voices.size} message=${vm.message}") }
             ui { vm.addPip(Uri.fromFile(video), 0) }
             ui { vm.edit { it.copy(clips = it.clips.mapIndexed { i, c -> if (i == 1) c.copy(fx = VideoFx.SWIRL) else c }) } }
             shoot("4e-pip")

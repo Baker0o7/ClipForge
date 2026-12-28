@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -251,7 +252,8 @@ fun rememberPreview(project: Project): PreviewState {
     LaunchedEffect(state.playing) {
         while (state.playing) {
             state.tick()
-            delay(50)
+            // Transitions move the picture, so they need a finer clock.
+            delay(if (state.project.clips.any { it.transition != Transition.NONE }) 16 else 50)
         }
     }
     return state
@@ -271,7 +273,10 @@ fun PreviewPane(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
-        BoxWithConstraints(Modifier.aspectRatio(project.ratio.width.toFloat() / project.ratio.height).background(Color.Black)) {
+        BoxWithConstraints(
+            Modifier.aspectRatio(project.ratio.width.toFloat() / project.ratio.height).clipToBounds()
+                .background(Color.Black)
+        ) {
             val width = constraints.maxWidth
             val height = constraints.maxHeight
             val currentTapVideo by rememberUpdatedState(onTapVideo)
@@ -288,8 +293,11 @@ fun PreviewPane(
                     onRelease = { it.player = null },
                     modifier = Modifier
                         .graphicsLayer {
-                            scaleX = width / fullPx
-                            scaleY = width / fullPx
+                            val look = project.lookAt(preview.positionMs)
+                            scaleX = width / fullPx * look.scale
+                            scaleY = width / fullPx * look.scale
+                            rotationZ = look.turn
+                            translationX = look.shift * width
                         }
                         .requiredSize(full, full * project.ratio.height / project.ratio.width),
                 )
@@ -297,6 +305,11 @@ fun PreviewPane(
             val dim = 1f - project.brightnessAt(preview.positionMs)
             if (project.fades && preview.playing && dim > 0f) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
+            }
+            val look = project.lookAt(preview.positionMs)
+            if (look.cover > 0f) {
+                val cover = if (look.white) Color.White else Color.Black
+                Box(Modifier.fillMaxSize().background(cover.copy(alpha = look.cover)))
             }
             // Catches taps on the picture; text is drawn above it and keeps its own gestures.
             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { currentTapVideo() } })

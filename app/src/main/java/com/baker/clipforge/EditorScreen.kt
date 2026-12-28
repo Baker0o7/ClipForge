@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Redo
@@ -81,7 +82,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 
-private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, ADJUST, SOUND, RATIO, EFFECTS }
+private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, ADJUST, SOUND, RATIO, EFFECTS, TRANSITION }
 
 @Composable
 fun EditorScreen(vm: EditorViewModel) {
@@ -167,7 +168,7 @@ fun EditorScreen(vm: EditorViewModel) {
         if (vm.project.clips.size > before) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
     val clip = vm.selected
-    if (clip == null && panel in listOf(Panel.TRIM, Panel.SPEED, Panel.CLIP_VOLUME, Panel.EFFECTS)) panel = Panel.NONE
+    if (clip == null && panel in listOf(Panel.TRIM, Panel.SPEED, Panel.CLIP_VOLUME, Panel.EFFECTS, Panel.TRANSITION)) panel = Panel.NONE
     BackHandler {
         when {
             panel != Panel.NONE -> panel = Panel.NONE
@@ -293,6 +294,22 @@ fun EditorScreen(vm: EditorViewModel) {
                         Text("Apply to all clips")
                     }
                 }
+                Panel.TRANSITION -> if (clip != null) Column {
+                    if (project.clips.firstOrNull()?.id == clip.id) {
+                        Text("The first clip has no cut before it. Pick a later clip.", color = Muted)
+                    } else {
+                        Chips(Transition.entries, { it.label }, clip.transition) { t ->
+                            vm.updateSelected { it.copy(transition = t) }
+                            // Play across the cut to show it.
+                            val from = project.offsetOf(project.clips.indexOfFirst { it.id == clip.id })
+                            preview.seek(from - 700)
+                            preview.video.play()
+                        }
+                        TextButton({
+                            vm.edit { p -> p.copy(clips = p.clips.map { it.copy(transition = clip.transition) }) }
+                        }) { Text("Apply to all cuts") }
+                    }
+                }
                 Panel.ADJUST -> Column {
                     AdjustSlider("Brightness", project.brightness, 0.5f) { v -> vm.edit { it.copy(brightness = v) } }
                     AdjustSlider("Contrast", project.contrast, 0.5f) { v -> vm.edit { it.copy(contrast = v) } }
@@ -355,6 +372,7 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.Crop, "Trim", panel == Panel.TRIM) { toggle(Panel.TRIM) }
                     Tool(Icons.Rounded.Speed, "Speed", panel == Panel.SPEED) { toggle(Panel.SPEED) }
                     Tool(Icons.Rounded.AcUnit, "Freeze") { preview.video.pause(); vm.freeze(preview.positionMs) }
+                    Tool(Icons.Rounded.Animation, "Transition", panel == Panel.TRANSITION) { toggle(Panel.TRANSITION) }
                     Tool(Icons.Rounded.Delete, "Delete") { vm.deleteSelected() }
                     Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", panel == Panel.CLIP_VOLUME) { toggle(Panel.CLIP_VOLUME) }
@@ -440,6 +458,15 @@ fun EditorScreen(vm: EditorViewModel) {
         )
     }
 
+    if (vm.speaking) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Reading your text") },
+            text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
+            confirmButton = {},
+        )
+    }
+
     if (vm.freezing) {
         AlertDialog(
             onDismissRequest = {},
@@ -479,13 +506,28 @@ fun EditorScreen(vm: EditorViewModel) {
     editingText?.let { item ->
         TextDialog(
             item, project.durationMs,
+            spoken = project.voices.any { it.textId == item.id },
             onDismiss = { editingText = null },
-            onSave = { saved ->
-                vm.edit { p -> p.copy(texts = p.texts.filterNot { it.id == saved.id } + saved) }
+            onSave = { saved, aloud ->
+                val take = project.voices.find { it.textId == saved.id }
+                val old = project.texts.find { it.id == saved.id }
+                vm.edit { p ->
+                    p.copy(
+                        texts = p.texts.filterNot { it.id == saved.id } + saved,
+                        voices = if (aloud) p.voices else p.voices.filterNot { it.textId == saved.id },
+                    )
+                }
+                // Only read again when the words or their start time changed.
+                if (aloud && (take == null || old?.text != saved.text || take.startMs != saved.startMs)) vm.speak(saved)
                 editingText = null
             },
             onDelete = {
-                vm.edit { p -> p.copy(texts = p.texts.filterNot { it.id == item.id }) }
+                vm.edit { p ->
+                    p.copy(
+                        texts = p.texts.filterNot { it.id == item.id },
+                        voices = p.voices.filterNot { it.textId == item.id },
+                    )
+                }
                 editingText = null
             },
         )
@@ -510,6 +552,7 @@ private val Panel.title: String
         Panel.ADJUST -> "Adjust"
         Panel.RATIO -> "Video shape"
         Panel.EFFECTS -> "Effects"
+        Panel.TRANSITION -> "Transition into this clip"
         Panel.SOUND -> "Sound"
         Panel.NONE -> ""
     }
@@ -698,10 +741,12 @@ private fun <T> Chips(options: List<T>, label: (T) -> String, selected: T?, onPi
 private fun TextDialog(
     item: TextItem,
     durationMs: Long,
+    spoken: Boolean,
     onDismiss: () -> Unit,
-    onSave: (TextItem) -> Unit,
+    onSave: (TextItem, Boolean) -> Unit,
     onDelete: () -> Unit,
 ) {
+    var aloud by remember { mutableStateOf(spoken) }
     var text by remember { mutableStateOf(item.text) }
     var color by remember { mutableIntStateOf(item.color) }
     var size by remember { mutableFloatStateOf(item.size) }
@@ -725,7 +770,7 @@ private fun TextDialog(
                 Button(
                     {
                         onSave(item.copy(text = text.trim(), color = color, size = size, boxed = boxed, anim = anim, font = font,
-                            startMs = range.start.toLong(), endMs = if (range.endInclusive >= total) Long.MAX_VALUE else range.endInclusive.toLong()))
+                            startMs = range.start.toLong(), endMs = if (range.endInclusive >= total) Long.MAX_VALUE else range.endInclusive.toLong()), aloud)
                     },
                     enabled = text.isNotBlank(),
                 ) { Text("Done") }
@@ -743,6 +788,10 @@ private fun TextDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Background box", Modifier.weight(1f))
                 Switch(boxed, { boxed = it })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Read aloud (text-to-speech)", Modifier.weight(1f))
+                Switch(aloud, { aloud = it })
             }
             Text("Font")
             Row(Modifier.horizontalScroll(rememberScrollState())) {

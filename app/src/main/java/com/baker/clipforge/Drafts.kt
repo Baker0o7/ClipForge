@@ -73,13 +73,13 @@ class Drafts(private val context: Context) {
             }))
             .put("voices", JSONArray(p.voices.map {
                 JSONObject().put("id", it.id).put("path", it.path)
-                    .put("startMs", it.startMs).put("durationMs", it.durationMs)
+                    .put("startMs", it.startMs).put("durationMs", it.durationMs).put("textId", it.textId)
             }))
             .put("clips", JSONArray(p.clips.map {
                 JSONObject().put("id", it.id).put("uri", it.uri.toString())
                     .put("sourceMs", it.sourceMs).put("startMs", it.startMs)
                     .put("endMs", it.endMs).put("speed", it.speed.toDouble())
-                    .put("volume", it.volume.toDouble()).put("turns", it.turns).put("mirrored", it.mirrored).put("fill", it.fill).put("fx", it.fx.name)
+                    .put("volume", it.volume.toDouble()).put("turns", it.turns).put("mirrored", it.mirrored).put("fill", it.fill).put("fx", it.fx.name).put("transition", it.transition.name)
             }))
             .put("texts", JSONArray(p.texts.map {
                 JSONObject().put("id", it.id).put("text", it.text).put("color", it.color)
@@ -105,6 +105,7 @@ class Drafts(private val context: Context) {
                     it.getLong("startMs"), it.getLong("endMs"), it.getDouble("speed").toFloat(), it.optDouble("volume", 1.0).toFloat(),
                     it.optInt("turns"), it.optBoolean("mirrored"), it.optBoolean("fill"),
                     runCatching { VideoFx.valueOf(it.optString("fx")) }.getOrDefault(VideoFx.NONE),
+                    runCatching { Transition.valueOf(it.optString("transition")) }.getOrDefault(Transition.NONE),
                 )
             }.filter { readable(it.uri) },
             texts = json.getJSONArray("texts").objects().map {
@@ -145,7 +146,10 @@ class Drafts(private val context: Context) {
                 )
             }.filter { readable(it.uri) },
             voices = json.optJSONArray("voices")?.objects().orEmpty().map {
-                Voice(it.getLong("id"), it.getString("path"), it.getLong("startMs"), it.getLong("durationMs"))
+                Voice(
+                    it.getLong("id"), it.getString("path"), it.getLong("startMs"), it.getLong("durationMs"),
+                    if (it.has("textId")) it.getLong("textId") else null,
+                )
             }.filter { File(it.path).exists() },
         )
     }.getOrNull()

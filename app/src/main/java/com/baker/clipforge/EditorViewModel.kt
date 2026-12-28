@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,6 +50,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private val freezer = Freezer(app)
     var freezing by mutableStateOf(false)
+        private set
+    private val speaker = Speaker(app)
+    var speaking by mutableStateOf(false)
         private set
     private var recordingFrom = 0L
     var recording by mutableStateOf(false)
@@ -259,7 +263,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             if (atMs < offset + c.outputMs) {
                 val cut = c.startMs + ((atMs - offset) * c.speed).toLong()
                 if (cut - c.startMs < MIN_CLIP_MS || c.endMs - cut < MIN_CLIP_MS) break
-                val second = c.copy(id = newId(), startMs = cut)
+                val second = c.copy(id = newId(), startMs = cut, transition = Transition.NONE)
                 edit { p ->
                     p.copy(clips = p.clips.toMutableList().apply {
                         set(i, c.copy(endMs = cut))
@@ -319,7 +323,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         else -> {
                             clips[i] = clip.copy(endMs = cut)
                             clips.add(i + 1, still)
-                            clips.add(i + 2, clip.copy(id = newId(), startMs = cut))
+                            clips.add(i + 2, clip.copy(id = newId(), startMs = cut, transition = Transition.NONE))
                         }
                     }
                     p.copy(clips = clips)
@@ -363,6 +367,33 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelStabilizing() {
         steadying?.cancel()
+    }
+
+    /** Adds a spoken version of a text where the text appears, replacing any earlier one. */
+    fun speak(item: TextItem) {
+        if (speaking) return
+        val draft = draftId
+        speaking = true
+        viewModelScope.launch {
+            try {
+                val (file, length) = speaker.speak(item.text, recorder.folder)
+                if (draftId != draft) return@launch
+                val take = Voice(newId(), file.absolutePath, item.startMs, length, item.id)
+                edit { p ->
+                    p.copy(voices = p.voices.filterNot {
+                        it.textId == item.id || (it.startMs < take.endMs && take.startMs < it.endMs)
+                    } + take)
+                }
+            } catch (e: TimeoutCancellationException) {
+                message = "Text-to-speech did not respond"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Could not read the text: ${e.message}"
+            } finally {
+                speaking = false
+            }
+        }
     }
 
     fun startRecording(atMs: Long): Boolean {

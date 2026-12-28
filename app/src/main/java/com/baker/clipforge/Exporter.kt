@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.media.MediaMetadataRetriever
 import android.text.Layout
@@ -28,6 +29,7 @@ import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.RgbMatrix
@@ -179,7 +181,8 @@ class Exporter(private val context: Context) {
         val builder = Composition.Builder(tracks)
             .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
         val frameEffects = mutableListOf<Effect>()
-        // Fade first, so text stays readable through a transition.
+        // Transitions and fades go first, so text stays readable through them.
+        if (p.clips.any { it.transition != Transition.NONE }) frameEffects.addAll(transitions(p))
         if (p.fades) frameEffects += fade(p)
         // Stickers go first so that text is drawn on top of them.
         val base = minOf(p.outWidth, p.outHeight)
@@ -189,6 +192,32 @@ class Exporter(private val context: Context) {
         if (overlays.isNotEmpty()) frameEffects += OverlayEffect(overlays)
         if (frameEffects.isNotEmpty()) builder.setEffects(Effects(emptyList(), frameEffects))
         return builder.build()
+    }
+
+    private fun transitions(p: Project): List<Effect> {
+        val aspect = p.outWidth.toFloat() / p.outHeight
+        val move = MatrixTransformation { timeUs ->
+            val look = p.lookAt(timeUs / 1000)
+            Matrix().apply {
+                // Frame coordinates are square, so stretch to real proportions before turning.
+                postScale(aspect * look.scale, look.scale)
+                postRotate(-look.turn)
+                postScale(1 / aspect, 1f)
+                postTranslate(2 * look.shift, 0f)
+            }
+        }
+        val cover = RgbMatrix { timeUs, _ ->
+            val look = p.lookAt(timeUs / 1000)
+            val keep = 1 - look.cover
+            val add = if (look.white) look.cover else 0f
+            floatArrayOf(
+                keep, 0f, 0f, 0f,
+                0f, keep, 0f, 0f,
+                0f, 0f, keep, 0f,
+                add, add, add, 1f,
+            )
+        }
+        return listOf(move, cover)
     }
 
     private fun fade(p: Project) = RgbMatrix { presentationTimeUs, _ ->
