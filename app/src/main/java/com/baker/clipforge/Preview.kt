@@ -118,7 +118,10 @@ class PreviewState(
             )
             val animated = if (clip.fx == VideoFx.NONE) emptyList() else listOf(FxEffect(clip.fx))
             video.setVideoEffects(transform + frame + clip.framing() + project.colorEffects() + animated)
-            video.seekTo(video.currentPosition) // redraws the frame while paused
+            // Redraws the frame while paused. The player ignores a seek to the very same spot, so
+            // step a millisecond to one side.
+            val at = video.currentPosition
+            video.seekTo(if (at > 0) at - 1 else 1)
         }
     }
 
