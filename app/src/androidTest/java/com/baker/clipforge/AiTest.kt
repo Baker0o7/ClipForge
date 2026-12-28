@@ -8,6 +8,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -38,6 +41,7 @@ class AiTest {
     fun captionsAndReframe() {
         val speech = asset("speech.mp4")
         val face = asset("face.mp4")
+        val arabic = asset("arabic.mp4")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var vm: EditorViewModel
             fun ui(block: () -> Unit) = scenario.onActivity { block() }
@@ -66,7 +70,12 @@ class AiTest {
             assertTrue("Speech not recognised: $text", listOf("welcome", "beach", "everyone").any { it in text.lowercase() })
             ui { File(shots, "captions.srt").writeText(srt(vm.project.captions)) }
             assertNotNull("SRT was not saved", saveSrt(app, vm.project.captions))
-            shoot("9a-captions")
+            ui { vm.message = null }
+            val device = UiDevice.getInstance(instrumentation)
+            device.wait(Until.findObject(By.text("Captions")), 5000)!!.click()
+            shoot("9a-captions-sheet")
+            device.pressBack()
+            SystemClock.sleep(800)
             ui { vm.export() }
             waitUntil("Export", 5) { !vm.exporting }
             var saved: Uri? = null
@@ -74,6 +83,24 @@ class AiTest {
             assertNotNull("Export with captions failed", saved)
             app.contentResolver.openInputStream(saved!!)!!.use { input ->
                 File(shots, "captioned.mp4").outputStream().use { input.copyTo(it) }
+            }
+            ui { vm.closeDraft() }
+
+            // Arabic is reported and pictured; a synthetic voice is too rough to hold to exact words.
+            ui { vm.newDraft(listOf(arabic)) }
+            waitUntil("Import", 1) { vm.project.clips.isNotEmpty() }
+            ui { vm.generateCaptions(SpeechLanguage.ARABIC, SpeechModel.FAST) }
+            waitUntil("Arabic captions", 15) { vm.working == null }
+            var spoken = ""
+            ui { spoken = vm.project.captions.joinToString(" | ") { it.text } }
+            Log.i("AiTest", "arabic: $spoken")
+            assertTrue("No Arabic text: $spoken", spoken.any { it in '\u0600'..'\u06FF' })
+            ui { vm.export() }
+            waitUntil("Arabic export", 5) { !vm.exporting }
+            var arabicSaved: Uri? = null
+            ui { arabicSaved = vm.exported; vm.exported = null }
+            app.contentResolver.openInputStream(arabicSaved!!)!!.use { input ->
+                File(shots, "arabic.mp4").outputStream().use { input.copyTo(it) }
             }
             ui { vm.closeDraft() }
 

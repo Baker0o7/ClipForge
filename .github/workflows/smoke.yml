@@ -27,12 +27,16 @@ jobs:
         run: |
           command -v espeak-ng || (sudo apt-get update && sudo apt-get install -y espeak-ng)
           cd app/src/androidTest/assets
+          espeak-ng -v ar -s 120 -w /tmp/ar.wav "مرحبا بكم في الشاطئ. اليوم نركب الدراجات على الرمال."
+          ffmpeg -f lavfi -i testsrc2=size=720x1280:rate=30 -i /tmp/ar.wav -shortest \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac -ar 44100 arabic.mp4
           espeak-ng -v en-us -s 130 -w /tmp/en.wav "Hello everyone. Welcome to the beach. Today we are riding quad bikes on the sand."
           ffmpeg -f lavfi -i testsrc2=size=720x1280:rate=30 -i /tmp/en.wav -shortest \
             -c:v libx264 -pix_fmt yuv420p -c:a aac -ar 44100 speech.mp4
-          # A public test portrait, sliding from left to right across a wide frame.
-          curl -fsSL -o /tmp/face.jpg https://storage.googleapis.com/mediapipe-assets/portrait.jpg
-          ffmpeg -f lavfi -i color=c=0x335577:size=1280x720:rate=30 -loop 1 -i /tmp/face.jpg -filter_complex \
+          # A drawn face, sliding from left to right across a wide frame.
+          python3 -c "import PIL" || pip install pillow
+          python3 "$GITHUB_WORKSPACE/tools/face.py" /tmp/face.png
+          ffmpeg -f lavfi -i color=c=0x335577:size=1280x720:rate=30 -loop 1 -i /tmp/face.png -filter_complex \
             "[1:v]scale=-2:520[f];[0:v][f]overlay=x='(W-w)*t/5':y=100" -t 5 -c:v libx264 -pix_fmt yuv420p face.mp4
       - name: Allow hardware acceleration
         run: |

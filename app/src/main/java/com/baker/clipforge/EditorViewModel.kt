@@ -463,6 +463,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         fill = true, zoom = 1f, panX = 0f, panY = 0f,
                     )
                 }
+                Log.i("ClipForge", "Reframed ${results.size} clips, $faces checks saw a face")
                 if (draftId != draft) return@launch
                 if (results.isEmpty()) {
                     message = if (turned > 0) "Undo the rotation first, then reframe"
