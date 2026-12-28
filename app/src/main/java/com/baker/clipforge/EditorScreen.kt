@@ -95,6 +95,8 @@ fun EditorScreen(vm: EditorViewModel) {
     val project = vm.project
     val preview = rememberPreview(project)
     var panel by remember { mutableStateOf(Panel.NONE) }
+    var captioning by remember { mutableStateOf(false) }
+    var confirmReframe by remember { mutableStateOf(false) }
     var editingText by remember { mutableStateOf<TextItem?>(null) }
     var editingStickerId by remember { mutableStateOf<Long?>(null) }
     var editingPipId by remember { mutableStateOf<Long?>(null) }
@@ -176,7 +178,6 @@ fun EditorScreen(vm: EditorViewModel) {
             if (result == SnackbarResult.ActionPerformed && vm.project === after) vm.undo()
         }
     }
-    var captioning by remember { mutableStateOf(false) }
     var choosingExport by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     fun split() {
@@ -235,6 +236,7 @@ fun EditorScreen(vm: EditorViewModel) {
             onTapSticker = { preview.video.pause(); editingStickerId = it.id },
             onMovePip = { moved -> vm.edit { p -> p.copy(pips = p.pips.map { if (it.id == moved.id) moved else it }) } },
             onTapPip = { preview.video.pause(); editingPipId = it.id },
+            onTapCaption = { preview.video.pause(); captioning = true },
             modifier = Modifier.fillMaxSize(),
         )
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -281,6 +283,11 @@ fun EditorScreen(vm: EditorViewModel) {
             onText = { preview.video.pause(); editingText = it },
             onSticker = { preview.video.pause(); editingStickerId = it.id },
             onPip = { preview.video.pause(); editingPipId = it.id },
+            onCaption = {
+                preview.video.pause()
+                preview.seek(it.startMs)
+                captioning = true
+            },
             onTransition = { id ->
                 preview.video.pause()
                 vm.selectedId = id
@@ -390,7 +397,6 @@ fun EditorScreen(vm: EditorViewModel) {
                         preview.video.pause()
                         captioning = true
                     }
-                    Tool(Icons.Rounded.Face, "Reframe") { preview.video.pause(); vm.reframe(null) }
                     Tool(Icons.Rounded.AddPhotoAlternate, "Sticker") { addSticker() }
                     Tool(Icons.Rounded.MusicNote, "Music") { pickMusic.launch(arrayOf("audio/*")) }
                     Tool(Icons.Rounded.AutoAwesome, "Effects") {
@@ -404,6 +410,7 @@ fun EditorScreen(vm: EditorViewModel) {
                         preview.video.pause()
                         pickPip.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                     }
+                    Tool(Icons.Rounded.Face, "Reframe") { preview.video.pause(); confirmReframe = true }
                     Tool(Icons.Rounded.Mic, "Voiceover") { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Sound", panel == Panel.SOUND) { toggle(Panel.SOUND) }
                     Tool(Icons.Rounded.ContentCut, "Split") { split() }
@@ -510,6 +517,21 @@ fun EditorScreen(vm: EditorViewModel) {
     }
 
     if (captioning) CaptionSheet(vm, { captioning = false }) { preview.seek(it) }
+
+    if (confirmReframe) {
+        AlertDialog(
+            onDismissRequest = { confirmReframe = false },
+            title = { Text("Smart reframe") },
+            text = {
+                Text(
+                    "Crops every clip to ${if (project.ratio == Ratio.WIDE) Ratio.TALL.label else project.ratio.label}, " +
+                        "keeping faces or movement in the middle. You can undo it. To do one clip, tap it first."
+                )
+            },
+            confirmButton = { TextButton({ confirmReframe = false; vm.reframe(null) }) { Text("Reframe") } },
+            dismissButton = { TextButton({ confirmReframe = false }) { Text("Cancel") } },
+        )
+    }
 
     vm.working?.let { (stage, percent) ->
         AlertDialog(

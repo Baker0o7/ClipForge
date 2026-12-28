@@ -46,7 +46,9 @@ private const val RATE = 16_000
 private const val MODELS = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"
 
 /** A stretch of sound to caption: which part of a file, and where it lands on the timeline. */
-private data class Piece(val uri: Uri, val fromMs: Long, val toMs: Long, val at: Long, val speed: Float)
+private data class Piece(
+    val uri: Uri, val fromMs: Long, val toMs: Long, val at: Long, val speed: Float, val voice: Boolean = false,
+)
 
 private fun pieces(p: Project): List<Piece> {
     var offset = 0L
@@ -58,7 +60,7 @@ private fun pieces(p: Project): List<Piece> {
     }
     // Spoken versions of on-screen text are already written down.
     val fromVoices = p.voices.filter { it.textId == null }
-        .map { Piece(Uri.fromFile(File(it.path)), 0, it.durationMs, it.startMs, 1f) }
+        .map { Piece(Uri.fromFile(File(it.path)), 0, it.durationMs, it.startMs, 1f, voice = true) }
     return fromClips + fromVoices
 }
 
@@ -120,6 +122,7 @@ class Transcriber(private val context: Context) {
                         text,
                         piece.at + (start / piece.speed).toLong(),
                         piece.at + (end / piece.speed).toLong(),
+                        piece.voice,
                     )
                 }
             }

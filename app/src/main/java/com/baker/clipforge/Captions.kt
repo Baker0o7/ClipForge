@@ -12,7 +12,8 @@ import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
 import kotlin.math.ceil
 
-data class Word(val text: String, val startMs: Long, val endMs: Long)
+/** [fixed] words came from a voiceover, which stays put when clips are edited. */
+data class Word(val text: String, val startMs: Long, val endMs: Long, val fixed: Boolean = false)
 
 /** One subtitle line on the output timeline. */
 data class Caption(val id: Long, val words: List<Word>) {
@@ -61,6 +62,56 @@ fun toCaptions(words: List<Word>, newId: () -> Long): List<Caption> {
         }
     }
     return lines.map { Caption(newId(), it) }
+}
+
+/**
+ * Moves captions to follow the video they belong to after the clips are cut, reordered or retimed.
+ * Words whose part of the video has gone are dropped.
+ */
+fun retimeCaptions(before: Project, after: Project, newId: () -> Long): List<Caption> {
+    fun offsets(p: Project): List<Pair<Clip, Long>> {
+        var at = 0L
+        return p.clips.map { clip -> (clip to at).also { at += clip.outputMs } }
+    }
+    val old = offsets(before)
+    val new = offsets(after)
+
+    fun move(word: Word): Word? {
+        if (word.fixed) return word
+        // The middle of the word decides which clip it belongs to.
+        val middle = (word.startMs + word.endMs) / 2
+        val (from, at) = old.lastOrNull { middle >= it.second } ?: return null
+        val source = from.startMs + ((middle - at) * from.speed).toLong()
+        // Stabilising and reframing swap in a new file that begins where the clip used to.
+        val same = new.firstOrNull { it.first.id == from.id && it.first.uri != from.uri }
+        val (to, offset, position) = if (same != null) {
+            Triple(same.first, same.second, source - from.startMs + same.first.startMs)
+        } else {
+            val holding = new.filter { (c, _) -> c.uri == from.uri && source >= c.startMs && source < c.endMs }
+            val (clip, start) = holding.firstOrNull { it.first.id == from.id } ?: holding.firstOrNull() ?: return null
+            Triple(clip, start, source)
+        }
+        if (position < to.startMs || position >= to.endMs) return null
+        val centre = offset + ((position - to.startMs) / to.speed).toLong()
+        val half = ((word.endMs - word.startMs) * from.speed / to.speed / 2).toLong()
+        val start = (centre - half).coerceAtLeast(offset)
+        val end = (centre + half).coerceAtMost(offset + to.outputMs).coerceAtLeast(start + 1)
+        return word.copy(startMs = start, endMs = end)
+    }
+
+    return before.captions.flatMap { caption ->
+        // A line cut apart by the edit becomes separate lines.
+        val runs = mutableListOf<MutableList<Word>>()
+        for (word in caption.words.mapNotNull(::move)) {
+            val last = runs.lastOrNull()?.last()
+            if (last == null || word.startMs < last.startMs || word.startMs - last.endMs > 1000) {
+                runs += mutableListOf(word)
+            } else {
+                runs.last() += word
+            }
+        }
+        runs.mapIndexed { i, words -> Caption(if (i == 0) caption.id else newId(), words) }
+    }.sortedBy { it.startMs }
 }
 
 fun srt(captions: List<Caption>): String {

@@ -144,7 +144,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     val selected: Clip? get() = project.clips.find { it.id == selectedId }
 
     fun edit(change: (Project) -> Project) {
-        val next = change(project)
+        var next = change(project)
+        // Captions follow their video, unless this edit is about the captions themselves.
+        if (next.clips != project.clips && next.captions.isNotEmpty() && next.captions == project.captions) {
+            next = next.copy(captions = retimeCaptions(project, next, ::newId))
+        }
         if (next == project) return
         history.addLast(project)
         if (history.size > 30) history.removeFirst()

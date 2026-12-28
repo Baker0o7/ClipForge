@@ -45,8 +45,14 @@ fun saveSrt(context: Context, captions: List<Caption>): Uri? = runCatching {
 fun CaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit, onSeek: (Long) -> Unit) {
     val context = LocalContext.current
     val project = vm.project
-    var language by remember { mutableStateOf(SpeechLanguage.AUTO) }
-    var model by remember { mutableStateOf(SpeechModel.FAST) }
+    // Remembered, as most people caption in the same language every time.
+    val saved = remember { context.getSharedPreferences("captions", Context.MODE_PRIVATE) }
+    var language by remember {
+        mutableStateOf(SpeechLanguage.entries.find { it.name == saved.getString("language", null) } ?: SpeechLanguage.AUTO)
+    }
+    var model by remember {
+        mutableStateOf(SpeechModel.entries.find { it.name == saved.getString("model", null) } ?: SpeechModel.FAST)
+    }
     // Wording being typed; written into the project when the sheet closes.
     val typed = remember { mutableStateMapOf<Long, String>() }
     fun apply() {
@@ -92,6 +98,7 @@ fun CaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit, onSeek: (Long) -> U
                 item {
                     Choices()
                     GradientButton("Generate captions", Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                        saved.edit().putString("language", language.name).putString("model", model.name).apply()
                         vm.generateCaptions(language, model)
                         onDismiss()
                     }

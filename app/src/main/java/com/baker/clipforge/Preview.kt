@@ -274,6 +274,7 @@ fun PreviewPane(
     onTapSticker: (Sticker) -> Unit,
     onMovePip: (Pip) -> Unit,
     onTapPip: (Pip) -> Unit,
+    onTapCaption: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -284,6 +285,7 @@ fun PreviewPane(
             val width = constraints.maxWidth
             val height = constraints.maxHeight
             val currentTapVideo by rememberUpdatedState(onTapVideo)
+            val currentTapCaption by rememberUpdatedState(onTapCaption)
             // The player's surface keeps one size and is scaled to fit. With effects on, ExoPlayer
             // does not reliably follow a surface that resizes, which left the picture off-centre.
             val full = LocalConfiguration.current.screenWidthDp.dp
@@ -370,7 +372,7 @@ fun PreviewPane(
                 }
                 Image(
                     image, caption.text,
-                    Modifier.layout { measurable, constraints ->
+                    Modifier.pointerInput(Unit) { detectTapGestures { currentTapCaption() } }.layout { measurable, constraints ->
                         val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
                         layout(constraints.maxWidth, 0) {
                             p.place((width - p.width) / 2, (project.captionY * height - p.height / 2f).roundToInt())

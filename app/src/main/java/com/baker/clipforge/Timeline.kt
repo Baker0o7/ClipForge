@@ -59,6 +59,7 @@ fun Timeline(
     onSticker: (Sticker) -> Unit,
     onPip: (Pip) -> Unit,
     onTransition: (Long) -> Unit,
+    onCaption: (Caption) -> Unit,
 ) {
     val scroll = rememberScrollState()
     var zoom by rememberSaveable { mutableFloatStateOf(DEFAULT_ZOOM) }
@@ -85,7 +86,7 @@ fun Timeline(
     CompositionLocalProvider(LocalZoom provides zoom) {
     BoxWithConstraints(
         Modifier.fillMaxWidth().height(
-            18.dp + FRAME + 26.dp * listOf(project.texts, project.stickers, project.voices, project.pips).count { it.isNotEmpty() } + 8.dp
+            18.dp + FRAME + 26.dp * listOf(project.texts, project.stickers, project.voices, project.pips, project.captions).count { it.isNotEmpty() } + 8.dp
         ).pointerInput(Unit) {
             // Two fingers zoom. Watched on the way down so the scroll does not claim them.
             awaitEachGesture {
@@ -133,6 +134,11 @@ fun Timeline(
                 if (project.texts.isNotEmpty()) Track(project.durationMs) {
                     project.texts.forEach {
                         Bar(it.startMs, minOf(it.endMs, project.durationMs), it.text, Color(0xFF7C4DFF)) { onText(it) }
+                    }
+                }
+                if (project.captions.isNotEmpty()) Track(project.durationMs) {
+                    project.captions.forEach {
+                        Bar(it.startMs, minOf(it.endMs, project.durationMs), it.text, Color(0xFF1565C0)) { onCaption(it) }
                     }
                 }
                 if (project.stickers.isNotEmpty()) Track(project.durationMs) {

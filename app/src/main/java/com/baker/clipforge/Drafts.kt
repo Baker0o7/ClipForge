@@ -62,6 +62,7 @@ class Drafts(private val context: Context) {
             .put("captions", JSONArray(p.captions.map { c ->
                 JSONObject().put("id", c.id).put("words", JSONArray(c.words.map {
                     JSONObject().put("text", it.text).put("startMs", it.startMs).put("endMs", it.endMs)
+                        .put("fixed", it.fixed)
                 }))
             }))
             .put("pips", JSONArray(p.pips.map {
@@ -143,7 +144,9 @@ class Drafts(private val context: Context) {
             captionSize = json.optDouble("captionSize", 0.07).toFloat(),
             captions = json.optJSONArray("captions")?.objects().orEmpty().map { c ->
                 Caption(c.getLong("id"), c.getJSONArray("words").objects().map {
-                    Word(it.getString("text"), it.getLong("startMs"), it.getLong("endMs"))
+                    Word(
+                        it.getString("text"), it.getLong("startMs"), it.getLong("endMs"), it.optBoolean("fixed"),
+                    )
                 })
             }.filter { it.words.isNotEmpty() },
             pips = json.optJSONArray("pips")?.objects().orEmpty().map {

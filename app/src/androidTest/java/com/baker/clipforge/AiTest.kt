@@ -76,6 +76,20 @@ class AiTest {
             shoot("9a-captions-sheet")
             device.pressBack()
             SystemClock.sleep(800)
+            // Cutting away the first three seconds should bring the later captions forward with their video.
+            ui {
+                vm.split(3000)
+                vm.selectedId = vm.project.clips.first().id
+                vm.deleteSelected()
+            }
+            ui {
+                val first = vm.project.captions.first()
+                Log.i("AiTest", "after cut: ${vm.project.captions.joinToString(" | ") { "${it.startMs} ${it.text}" }}")
+                assertTrue("Captions did not follow the cut: ${first.startMs} ${first.text}", first.startMs in 200..900 && first.text.startsWith("Today"))
+            }
+            shoot("9c-after-cut")
+            ui { vm.undo(); vm.undo() }
+            ui { assertTrue("Undo lost captions", vm.project.captions.first().text.startsWith("Hello")) }
             ui { vm.export() }
             waitUntil("Export", 5) { !vm.exporting }
             var saved: Uri? = null
