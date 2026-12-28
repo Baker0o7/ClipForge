@@ -79,7 +79,8 @@ class Drafts(private val context: Context) {
                 JSONObject().put("id", it.id).put("uri", it.uri.toString())
                     .put("sourceMs", it.sourceMs).put("startMs", it.startMs)
                     .put("endMs", it.endMs).put("speed", it.speed.toDouble())
-                    .put("volume", it.volume.toDouble()).put("turns", it.turns).put("mirrored", it.mirrored).put("fill", it.fill).put("fx", it.fx.name).put("transition", it.transition.name)
+                    .put("volume", it.volume.toDouble()).put("turns", it.turns).put("mirrored", it.mirrored).put("fill", it.fill).put("fx", it.fx.name).put("transition", it.transition.name).put("voiceFx", it.voiceFx.name)
+                    .put("zoom", it.zoom.toDouble()).put("panX", it.panX.toDouble()).put("panY", it.panY.toDouble())
             }))
             .put("texts", JSONArray(p.texts.map {
                 JSONObject().put("id", it.id).put("text", it.text).put("color", it.color)
@@ -106,6 +107,9 @@ class Drafts(private val context: Context) {
                     it.optInt("turns"), it.optBoolean("mirrored"), it.optBoolean("fill"),
                     runCatching { VideoFx.valueOf(it.optString("fx")) }.getOrDefault(VideoFx.NONE),
                     runCatching { Transition.valueOf(it.optString("transition")) }.getOrDefault(Transition.NONE),
+                    runCatching { VoiceFx.valueOf(it.optString("voiceFx")) }.getOrDefault(VoiceFx.NONE),
+                    it.optDouble("zoom", 1.0).toFloat(), it.optDouble("panX", 0.0).toFloat(),
+                    it.optDouble("panY", 0.0).toFloat(),
                 )
             }.filter { readable(it.uri) },
             texts = json.getJSONArray("texts").objects().map {

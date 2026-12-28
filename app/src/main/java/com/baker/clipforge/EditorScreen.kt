@@ -40,6 +40,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Animation
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Redo
@@ -82,7 +84,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 
-private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, ADJUST, SOUND, RATIO, EFFECTS, TRANSITION }
+private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, ADJUST, SOUND, RATIO, EFFECTS, TRANSITION, ZOOM, VOICE_FX }
 
 @Composable
 fun EditorScreen(vm: EditorViewModel) {
@@ -168,7 +170,7 @@ fun EditorScreen(vm: EditorViewModel) {
         if (vm.project.clips.size > before) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
     val clip = vm.selected
-    if (clip == null && panel in listOf(Panel.TRIM, Panel.SPEED, Panel.CLIP_VOLUME, Panel.EFFECTS, Panel.TRANSITION)) panel = Panel.NONE
+    if (clip == null && panel in listOf(Panel.TRIM, Panel.SPEED, Panel.CLIP_VOLUME, Panel.EFFECTS, Panel.TRANSITION, Panel.ZOOM, Panel.VOICE_FX)) panel = Panel.NONE
     BackHandler {
         when {
             panel != Panel.NONE -> panel = Panel.NONE
@@ -310,6 +312,18 @@ fun EditorScreen(vm: EditorViewModel) {
                         }) { Text("Apply to all cuts") }
                     }
                 }
+                Panel.ZOOM -> if (clip != null) ZoomPanel(clip) { z, x, y ->
+                    vm.updateSelected { it.copy(zoom = z, panX = x, panY = y) }
+                }
+                Panel.VOICE_FX -> if (clip != null) Column {
+                    Chips(VoiceFx.entries, { it.label }, clip.voiceFx) { v ->
+                        vm.updateSelected { it.copy(voiceFx = v) }
+                        // Play the clip so the change can be heard.
+                        preview.seek(project.offsetOf(project.clips.indexOfFirst { it.id == clip.id }))
+                        preview.video.play()
+                    }
+                    Text("Changes this clip's own sound.", color = Muted)
+                }
                 Panel.ADJUST -> Column {
                     AdjustSlider("Brightness", project.brightness, 0.5f) { v -> vm.edit { it.copy(brightness = v) } }
                     AdjustSlider("Contrast", project.contrast, 0.5f) { v -> vm.edit { it.copy(contrast = v) } }
@@ -373,6 +387,8 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.Speed, "Speed", panel == Panel.SPEED) { toggle(Panel.SPEED) }
                     Tool(Icons.Rounded.AcUnit, "Freeze") { preview.video.pause(); vm.freeze(preview.positionMs) }
                     Tool(Icons.Rounded.Animation, "Transition", panel == Panel.TRANSITION) { toggle(Panel.TRANSITION) }
+                    Tool(Icons.Rounded.ZoomIn, "Zoom", panel == Panel.ZOOM) { toggle(Panel.ZOOM) }
+                    Tool(Icons.Rounded.RecordVoiceOver, "Voice FX", panel == Panel.VOICE_FX) { toggle(Panel.VOICE_FX) }
                     Tool(Icons.Rounded.Delete, "Delete") { vm.deleteSelected() }
                     Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", panel == Panel.CLIP_VOLUME) { toggle(Panel.CLIP_VOLUME) }
@@ -553,6 +569,8 @@ private val Panel.title: String
         Panel.RATIO -> "Video shape"
         Panel.EFFECTS -> "Effects"
         Panel.TRANSITION -> "Transition into this clip"
+        Panel.ZOOM -> "Zoom and reframe"
+        Panel.VOICE_FX -> "Voice changer"
         Panel.SOUND -> "Sound"
         Panel.NONE -> ""
     }
@@ -587,6 +605,25 @@ private fun PanelSheet(title: String, onClose: () -> Unit, content: @Composable 
             }
             content()
         }
+    }
+}
+
+@Composable
+private fun ZoomPanel(clip: Clip, onSet: (Float, Float, Float) -> Unit) = key(clip.id, clip.zoom, clip.panX, clip.panY) {
+    var zoom by remember { mutableFloatStateOf(clip.zoom) }
+    var x by remember { mutableFloatStateOf(clip.panX) }
+    var y by remember { mutableFloatStateOf(clip.panY) }
+    fun save() = onSet(zoom, x, y)
+    Column {
+        Text("Zoom: ${"%.1f".format(zoom)}x")
+        AppSlider(zoom, { zoom = it }, 1f..3f, ::save)
+        if (zoom > 1f) {
+            Text("Left to right")
+            AppSlider(x, { x = it }, -1f..1f, ::save)
+            Text("Top to bottom")
+            AppSlider(y, { y = it }, -1f..1f, ::save)
+        }
+        TextButton({ onSet(1f, 0f, 0f) }) { Text("Reset") }
     }
 }
 

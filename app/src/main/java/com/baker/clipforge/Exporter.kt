@@ -149,11 +149,17 @@ class Exporter(private val context: Context) {
             video += Presentation.createForWidthAndHeight(
                 p.outWidth, p.outHeight, clip.layout
             )
+            video += clip.framing()
             if (clip.volume != 1f) audio += gain(clip.volume)
             video += p.colorEffects()
             if (clip.fx != VideoFx.NONE) video += FxEffect(clip.fx)
+            if (clip.speed != 1f || clip.voiceFx != VoiceFx.NONE) {
+                audio += SonicAudioProcessor().apply {
+                    setSpeed(clip.speed)
+                    setPitch(clip.voiceFx.pitch)
+                }
+            }
             if (clip.speed != 1f) {
-                audio += SonicAudioProcessor().apply { setSpeed(clip.speed) }
                 video += SpeedChangeEffect(clip.speed)
             }
             EditedMediaItem.Builder(clippedItem(clip))

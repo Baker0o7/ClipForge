@@ -2,6 +2,9 @@
 
 package com.baker.clipforge
 
+import android.graphics.Matrix
+import androidx.media3.effect.MatrixTransformation
+
 import androidx.media3.common.Effect
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
@@ -64,6 +67,19 @@ enum class Filter(val label: String) {
     private fun rgb(r: Float, g: Float, b: Float): Effect =
         RgbAdjustment.Builder().setRedScale(r).setGreenScale(g).setBlueScale(b).build()
 }
+
+/** Zoom and reframing, applied once the clip has been fitted to the output frame. */
+fun Clip.framing(): List<Effect> =
+    if (zoom <= 1f) emptyList()
+    else listOf(
+        MatrixTransformation {
+            Matrix().apply {
+                postScale(zoom, zoom)
+                // Frame coordinates run -1..1 with y pointing up.
+                postTranslate(-panX * (zoom - 1), panY * (zoom - 1))
+            }
+        }
+    )
 
 /** Rotation and mirroring of one clip. Empty when the clip is untouched. */
 fun Clip.transform(): List<Effect> =

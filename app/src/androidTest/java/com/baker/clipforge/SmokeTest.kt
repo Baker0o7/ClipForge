@@ -121,6 +121,17 @@ class SmokeTest {
             }
             // A virtual phone may have no voice installed, so this is reported rather than required.
             ui { Log.i("SmokeTest", "speech takes=${vm.project.voices.size} message=${vm.message}") }
+            ui {
+                vm.edit {
+                    it.copy(clips = it.clips.mapIndexed { i, c ->
+                        if (i == 0) c.copy(zoom = 2f, panX = 1f, voiceFx = VoiceFx.CHIPMUNK) else c
+                    })
+                }
+                vm.selectedId = vm.project.clips.first().id
+            }
+            visit("Zoom", "4h-zoom")
+            visit("Voice FX", "4i-voice")
+            ui { vm.selectedId = null }
             ui { vm.addPip(Uri.fromFile(video), 0) }
             ui { vm.edit { it.copy(clips = it.clips.mapIndexed { i, c -> if (i == 1) c.copy(fx = VideoFx.SWIRL) else c }) } }
             shoot("4e-pip")

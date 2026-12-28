@@ -3,7 +3,7 @@
 A video editor (9:16, 4:5, 1:1, 16:9) for Android: Kotlin, Jetpack Compose, Media3 1.8.0. Android 10+.
 
 ## Features
-Multi-clip import, split, trim, freeze frame, clip transitions, text-to-speech, reorder, delete, undo, speed 0.5x-3x, filters, timed and draggable
+Multi-clip import, split, trim, freeze frame, clip transitions, text-to-speech, voice changer, zoom and reframe, reorder, delete, undo, speed 0.5x-3x, filters, timed and draggable
 text/emoji, looping music with volume, mute original sound, multiple autosaved drafts, picture-in-picture, 17 animated effects, stabilizer, HD enhance, replace clip, custom speed, 12 fonts, 23 filters, text animations, fill screen,
 sound from a video, photo stickers, colour adjustments,
 music start point, redo,

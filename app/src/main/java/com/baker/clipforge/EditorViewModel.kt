@@ -312,6 +312,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 val still = Clip(
                     newId(), Uri.fromFile(file), FREEZE_MAX_MS, endMs = FREEZE_MS,
                     turns = clip.turns, mirrored = clip.mirrored, fill = clip.fill, fx = clip.fx,
+                    zoom = clip.zoom, panX = clip.panX, panY = clip.panY,
                 )
                 if (draftId != draft) return@launch
                 edit { p ->

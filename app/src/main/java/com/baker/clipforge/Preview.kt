@@ -45,6 +45,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.effect.Presentation
 import androidx.media3.exoplayer.ExoPlayer
@@ -101,22 +102,22 @@ class PreviewState(
     /** Applies the settings of whichever clip is playing. */
     fun applyClip() {
         val clip = project.clips.getOrNull(video.currentMediaItemIndex) ?: return
-        video.setPlaybackSpeed(clip.speed)
+        video.playbackParameters = PlaybackParameters(clip.speed, clip.voiceFx.pitch)
         video.volume = if (recording || project.originalMuted) 0f else clip.volume
         music.volume = if (recording) 0f else project.musicVolume
         val key = listOf(
             project.filter, project.brightness, project.contrast, project.saturation,
-            project.enhance, clip.turns, clip.mirrored, clip.fill, project.ratio, clip.fx,
+            project.enhance, clip.turns, clip.mirrored, clip.fill, project.ratio, clip.fx, clip.zoom, clip.panX, clip.panY,
         )
         if (key != effectsKey) {
             effectsKey = key
             val transform = clip.transform()
             // A turned clip is letterboxed here the same way the export does it.
-            val frame = if (transform.isEmpty() && !clip.fill && clip.fx == VideoFx.NONE) emptyList() else listOf(
+            val frame = if (transform.isEmpty() && !clip.fill && clip.fx == VideoFx.NONE && clip.zoom <= 1f) emptyList() else listOf(
                 Presentation.createForWidthAndHeight(project.ratio.width, project.ratio.height, clip.layout)
             )
             val animated = if (clip.fx == VideoFx.NONE) emptyList() else listOf(FxEffect(clip.fx))
-            video.setVideoEffects(transform + frame + project.colorEffects() + animated)
+            video.setVideoEffects(transform + frame + clip.framing() + project.colorEffects() + animated)
             video.seekTo(video.currentPosition) // redraws the frame while paused
         }
     }

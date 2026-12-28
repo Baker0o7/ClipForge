@@ -6,6 +6,15 @@ import android.net.Uri
 const val MIN_CLIP_MS = 300L
 const val FADE_MS = 250L
 
+/** Voice changer presets. [pitch] multiplies the pitch without changing the speed. */
+enum class VoiceFx(val label: String, val pitch: Float) {
+    NONE("Normal", 1f),
+    CHIPMUNK("Chipmunk", 1.6f),
+    HIGH("High", 1.25f),
+    DEEP("Deep", 0.8f),
+    GIANT("Giant", 0.65f),
+}
+
 /** A recorded take, placed at [startMs] on the output timeline. */
 data class Voice(val id: Long, val path: String, val startMs: Long, val durationMs: Long, val textId: Long? = null) {
     val endMs: Long get() = startMs + durationMs
@@ -27,6 +36,11 @@ data class Clip(
     val fx: VideoFx = VideoFx.NONE,
     /** How the video cuts from the previous clip into this one. */
     val transition: Transition = Transition.NONE,
+    val voiceFx: VoiceFx = VoiceFx.NONE,
+    /** Magnification, 1 or more. The pans run -1..1 and pick which part stays in view. */
+    val zoom: Float = 1f,
+    val panX: Float = 0f,
+    val panY: Float = 0f,
 ) {
     /** Length on the output timeline, after speed. */
     val outputMs: Long get() = ((endMs - startMs) / speed).toLong()
