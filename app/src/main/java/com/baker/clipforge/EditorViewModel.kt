@@ -3,6 +3,7 @@ package com.baker.clipforge
 import android.app.Application
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -385,10 +386,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     } + take)
                 }
             } catch (e: TimeoutCancellationException) {
+                Log.e("ClipForge", "Speech timed out", e)
                 message = "Text-to-speech did not respond"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                Log.e("ClipForge", "Speech failed", e)
                 message = "Could not read the text: ${e.message}"
             } finally {
                 speaking = false
