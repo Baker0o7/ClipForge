@@ -17,16 +17,32 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.provider.OpenableColumns
+import java.io.File
+
+enum class JobState { QUEUED, RUNNING, DONE, FAILED }
+
+/** One export, of the project as it was when asked for. */
+data class ExportJob(
+    val id: Int,
+    val project: Project,
+    val state: JobState = JobState.QUEUED,
+    val percent: Int = 0,
+    val uri: Uri? = null,
+    val detail: String = "",
+)
 
 class EditorViewModel(app: Application) : AndroidViewModel(app) {
     var project by mutableStateOf(Project())
         private set
     var selectedId by mutableStateOf<Long?>(null)
     var message by mutableStateOf<String?>(null)
-    var exporting by mutableStateOf(false)
+    /** Exports waiting, running and finished, oldest first. */
+    var jobs by mutableStateOf(emptyList<ExportJob>())
         private set
-    var progress by mutableIntStateOf(0)
-        private set
+    val exporting: Boolean get() = jobs.any { it.state == JobState.QUEUED || it.state == JobState.RUNNING }
+    val progress: Int get() = jobs.find { it.state == JobState.RUNNING }?.percent ?: 0
+    private var nextJob = 1
 
     private val history = ArrayDeque<Project>()
     var undoCount by mutableIntStateOf(0)
@@ -54,6 +70,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private val transcriber = Transcriber(app)
     private val reframer = Reframer(app)
+    private val keyer = Keyer(app)
+    private val luts = File(app.filesDir, "luts").apply { mkdirs() }
     private var thinking: Job? = null
     /** What the captioning or reframing work is doing and how far along, or null when idle. */
     var working by mutableStateOf<Pair<String, Int>?>(null)
@@ -75,7 +93,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         // Files left over from deleted drafts and undone edits. Listed now, so that nothing made
         // from here on can be caught up in the clean-out.
         drafts.sweep(
-            listOf(recorder.folder, stabilizer.folder, freezer.folder, reframer.folder)
+            listOf(recorder.folder, stabilizer.folder, freezer.folder, reframer.folder, keyer.folder, luts)
                 .flatMap { it.listFiles()?.toList().orEmpty() }
         )
         refreshDrafts()
@@ -139,7 +157,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         edit { p ->
             p.copy(clips = p.clips.map {
                 if (it.id != id) it
-                else it.copy(uri = uri, sourceMs = ms, startMs = 0, endMs = minOf(ms, it.endMs - it.startMs))
+                else it.copy(uri = uri, sourceMs = ms, startMs = 0, endMs = minOf(ms, it.endMs - it.startMs), original = null)
             })
         }
     }
@@ -199,7 +217,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setMusic(uri: Uri) {
         drafts.keepAccess(uri)
-        edit { it.copy(music = uri, musicStartMs = 0) }
+        // Beats belong to the old song.
+        edit { it.copy(music = uri, musicStartMs = 0, beats = emptyList(), songMs = 0) }
     }
 
     /** A new overlay video replaces any it would overlap, as only one shows at a time. */
@@ -367,7 +386,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 edit { p ->
                     p.copy(clips = p.clips.map {
                         if (it.id != clip.id) it
-                        else it.copy(uri = Uri.fromFile(file), sourceMs = ms, startMs = 0, endMs = ms)
+                        else it.copy(uri = Uri.fromFile(file), sourceMs = ms, startMs = 0, endMs = ms, original = null)
                     })
                 }
                 message = "Clip stabilised. Undo to compare."
@@ -468,7 +487,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     faces += done.facesSeen
                     results[clip.id] = clip.copy(
                         uri = uri, sourceMs = ms, startMs = 0, endMs = ms,
-                        fill = true, zoom = 1f, panX = 0f, panY = 0f,
+                        fill = true, zoom = 1f, panX = 0f, panY = 0f, original = null,
                     )
                 }
                 Log.i("ClipForge", "Reframed ${results.size} clips, $faces checks saw a face")
@@ -477,7 +496,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     message = if (turned > 0) "Undo the rotation first, then reframe"
                     else "Already the right shape, so nothing to reframe"
                 } else {
-                    edit { p -> p.copy(ratio = ratio, clips = p.clips.map { results[it.id] ?: it }) }
+                    edit { p -> p.copy(ratio = ratio, export = p.export.copy(width = 0, height = 0), clips = p.clips.map { results[it.id] ?: it }) }
                     message = (if (faces > 0) "Reframed on faces" else "No face found, followed movement") +
                         ". Undo to compare."
                 }
@@ -522,35 +541,170 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         else p.copy(clips = p.clips.toMutableList().apply { add(to, removeAt(from)) })
     }
 
-    fun export() {
-        if (exporting || project.clips.isEmpty()) return
-        exporting = true
-        progress = 0
-        exporter.start(
-            project,
-            onDone = {
-                finish(null)
-                exported = it
-            },
-            onFailed = { finish("Export failed. $it") },
-        )
-        poll = viewModelScope.launch {
-            while (exporting) {
-                progress = exporter.progress()
-                delay(300)
+    /** Finds the beats of the music. */
+    fun detectBeats() {
+        val song = project.music ?: return
+        if (working != null) return
+        val draft = draftId
+        working = "Listening for the beat" to 0
+        thinking = viewModelScope.launch {
+            try {
+                val (beats, length) = withContext(Dispatchers.Default) {
+                    // Ten minutes is plenty, and keeps a long recording from using up memory.
+                    val samples = decodeMono(getApplication(), song, 0, 600_000) ?: error("That music has no sound")
+                    findBeats(samples) to samples.size * 1000L / SAMPLE_RATE
+                }
+                if (draftId != draft || project.music != song) return@launch
+                if (beats.isEmpty()) message = "No steady beat was found"
+                else {
+                    edit { it.copy(beats = beats, songMs = length) }
+                    message = "${beats.size} beats found, about ${tempo(beats)} a minute"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e("ClipForge", "Beat detection failed", e)
+                message = "Could not find the beat: ${e.message}"
+            } finally {
+                working = null
             }
         }
     }
 
-    fun cancelExport() {
-        exporter.cancel()
-        finish("Export cancelled")
+    fun syncCuts(every: Int?) {
+        val synced = syncToBeats(project, every)
+        if (synced == project.clips) message = "The cuts are already on the beat, or there is no video to spare"
+        else edit { it.copy(clips = synced) }
     }
 
-    private fun finish(text: String?) {
-        exporting = false
-        poll?.cancel()
-        message = text
+    fun greenScreen(clipId: Long, key: ChromaKey, backdrop: Backdrop) {
+        val clip = project.clips.find { it.id == clipId } ?: return
+        if (working != null) return
+        val draft = draftId
+        val from = clip.original ?: Original(clip.uri, clip.sourceMs, clip.startMs, clip.endMs)
+        // Redone from the untouched video, keeping any trimming done since.
+        val source = if (clip.original == null) clip else clip.copy(
+            uri = from.uri, sourceMs = from.sourceMs,
+            startMs = from.startMs + clip.startMs, endMs = from.startMs + clip.endMs, original = null,
+        )
+        working = "Replacing the background" to 0
+        thinking = viewModelScope.launch {
+            try {
+                val file = keyer.run(source, key, backdrop) { working = "Replacing the background" to it }
+                val ms = withContext(Dispatchers.IO) { durationOf(Uri.fromFile(file)) }
+                    ?: error("The new video could not be read")
+                if (draftId != draft) return@launch
+                val original = Original(source.uri, source.sourceMs, source.startMs, source.endMs)
+                edit { p ->
+                    p.copy(clips = p.clips.map {
+                        if (it.id != clipId) it
+                        else it.copy(uri = Uri.fromFile(file), sourceMs = ms, startMs = 0, endMs = ms, original = original)
+                    })
+                }
+                message = "Background replaced"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e("ClipForge", "Green screen failed", e)
+                message = "Could not replace the background: ${e.message}"
+            } finally {
+                working = null
+            }
+        }
+    }
+
+    fun removeGreenScreen(clipId: Long) = edit { p ->
+        p.copy(clips = p.clips.map {
+            val from = it.original
+            if (it.id != clipId || from == null) it
+            else it.copy(
+                uri = from.uri, sourceMs = from.sourceMs, startMs = from.startMs + it.startMs,
+                endMs = (from.startMs + it.endMs).coerceAtMost(from.sourceMs), original = null,
+            )
+        })
+    }
+
+    /** Copies a .cube file into the app and turns it on. */
+    fun importLut(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val (file, name) = withContext(Dispatchers.IO) {
+                    val app = getApplication<Application>()
+                    val file = File(luts, "lut_${System.currentTimeMillis()}.cube")
+                    app.contentResolver.openInputStream(uri)!!.use { input ->
+                        file.outputStream().use { input.copyTo(it) }
+                    }
+                    try {
+                        file.useLines { parseCube(it) }
+                    } catch (e: Exception) {
+                        file.delete()
+                        throw e
+                    }
+                    val name = app.contentResolver
+                        .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                        ?: uri.lastPathSegment ?: "LUT"
+                    file to name
+                }
+                edit { it.copy(grade = it.grade.copy(lut = file.absolutePath, lutName = name, strength = 1f)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Could not use that LUT: ${e.message}"
+            }
+        }
+    }
+
+    /** Adds the project as it is now to the export queue. */
+    fun export() {
+        if (project.clips.isEmpty()) return
+        jobs = jobs + ExportJob(nextJob++, project)
+        runNext()
+    }
+
+    private fun update(id: Int, change: (ExportJob) -> ExportJob) {
+        jobs = jobs.map { if (it.id == id) change(it) else it }
+    }
+
+    private fun runNext() {
+        if (jobs.any { it.state == JobState.RUNNING }) return
+        val job = jobs.find { it.state == JobState.QUEUED } ?: return
+        update(job.id) { it.copy(state = JobState.RUNNING) }
+        fun finished() {
+            poll?.cancel()
+            runNext()
+        }
+        poll = viewModelScope.launch {
+            while (true) {
+                delay(300)
+                update(job.id) { it.copy(percent = exporter.progress()) }
+            }
+        }
+        exporter.start(
+            job.project,
+            onDone = { uri, detail ->
+                update(job.id) { it.copy(state = JobState.DONE, percent = 100, uri = uri, detail = detail) }
+                if (jobs.none { it.state == JobState.QUEUED }) exported = uri
+                else message = "Video ${job.id} saved, starting the next"
+                finished()
+            },
+            onFailed = { reason ->
+                update(job.id) { it.copy(state = JobState.FAILED, detail = reason) }
+                message = "Export failed. $reason"
+                finished()
+            },
+        )
+    }
+
+    /** Cancels one export, or clears it from the list if it has finished. */
+    fun cancelExport(id: Int) {
+        val job = jobs.find { it.id == id } ?: return
+        if (job.state == JobState.RUNNING) {
+            exporter.cancel()
+            poll?.cancel()
+        }
+        jobs = jobs.filterNot { it.id == id }
+        runNext()
     }
 
     override fun onCleared() {

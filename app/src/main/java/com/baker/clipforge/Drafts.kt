@@ -43,7 +43,10 @@ class Drafts(private val context: Context) {
     /** Removes those of [files] that no draft uses, unless a draft cannot be read. */
     fun sweep(files: List<File>) = disk.execute {
         val used = ids().map { read(it) ?: return@execute }
-            .flatMap { p -> p.voices.map { it.path } + p.clips.mapNotNull { it.uri.path } }.toSet()
+            .flatMap { p ->
+                p.voices.map { it.path } + p.clips.mapNotNull { it.uri.path } +
+                    p.clips.mapNotNull { it.original?.uri?.path } + listOfNotNull(p.grade.lut)
+            }.toSet()
         files.filterNot { it.absolutePath in used }.forEach { it.delete() }
     }
 
@@ -64,7 +67,16 @@ class Drafts(private val context: Context) {
             .put("originalMuted", p.originalMuted)
             .put("musicVolume", p.musicVolume.toDouble())
             .put("fades", p.fades)
-            .put("hd", p.hd)
+            .put("export", JSONObject().put("shortSide", p.export.shortSide).put("width", p.export.width)
+                .put("height", p.export.height).put("fps", p.export.fps).put("hevc", p.export.hevc)
+                .put("mbps", p.export.mbps))
+            .put("grade", JSONObject().put("preset", p.grade.preset.name)
+                .put("curves", JSONArray(p.grade.curves.map { c -> JSONArray(c.map { it.toDouble() }) }))
+                .put("shadows", wheel(p.grade.shadows)).put("mids", wheel(p.grade.mids))
+                .put("highlights", wheel(p.grade.highlights)).put("lut", p.grade.lut)
+                .put("lutName", p.grade.lutName).put("strength", p.grade.strength.toDouble()))
+            .put("beats", JSONArray(p.beats))
+            .put("songMs", p.songMs)
             .put("ratio", p.ratio.name)
             .put("enhance", p.enhance)
             .put("captionColor", p.captionColor)
@@ -101,6 +113,10 @@ class Drafts(private val context: Context) {
                     .put("endMs", it.endMs).put("speed", it.speed.toDouble())
                     .put("volume", it.volume.toDouble()).put("turns", it.turns).put("mirrored", it.mirrored).put("fill", it.fill).put("fx", it.fx.name).put("transition", it.transition.name).put("voiceFx", it.voiceFx.name)
                     .put("zoom", it.zoom.toDouble()).put("panX", it.panX.toDouble()).put("panY", it.panY.toDouble())
+                    .put("original", it.original?.let { o ->
+                        JSONObject().put("uri", o.uri.toString()).put("sourceMs", o.sourceMs)
+                            .put("startMs", o.startMs).put("endMs", o.endMs)
+                    })
             }))
             .put("texts", JSONArray(p.texts.map {
                 JSONObject().put("id", it.id).put("text", it.text).put("color", it.color)
@@ -132,6 +148,9 @@ class Drafts(private val context: Context) {
                     runCatching { VoiceFx.valueOf(it.optString("voiceFx")) }.getOrDefault(VoiceFx.NONE),
                     it.optDouble("zoom", 1.0).toFloat(), it.optDouble("panX", 0.0).toFloat(),
                     it.optDouble("panY", 0.0).toFloat(),
+                    it.optJSONObject("original")?.let { o ->
+                        Original(Uri.parse(o.getString("uri")), o.getLong("sourceMs"), o.getLong("startMs"), o.getLong("endMs"))
+                    },
                 )
             }.filter { readable(it.uri) },
             texts = json.getJSONArray("texts").objects().map {
@@ -149,7 +168,31 @@ class Drafts(private val context: Context) {
             musicVolume = json.getDouble("musicVolume").toFloat(),
             // Missing from drafts saved by earlier versions.
             fades = json.optBoolean("fades"),
-            hd = json.optBoolean("hd"),
+            // Drafts from earlier versions only chose between 720p and 1080p.
+            export = json.optJSONObject("export")?.let {
+                ExportSettings(
+                    it.optInt("shortSide", 720), it.optInt("width"), it.optInt("height"), it.optInt("fps"),
+                    it.optBoolean("hevc"), it.optInt("mbps"),
+                )
+            } ?: ExportSettings(if (json.optBoolean("hd")) 1080 else 720),
+            grade = json.optJSONObject("grade")?.let { g ->
+                Grade(
+                    runCatching { GradePreset.valueOf(g.optString("preset")) }.getOrDefault(GradePreset.NONE),
+                    g.getJSONArray("curves").let { all ->
+                        (0 until all.length()).map { i ->
+                            val c = all.getJSONArray(i)
+                            (0 until c.length()).map { c.getDouble(it).toFloat() }
+                        }
+                    },
+                    wheel(g.getJSONObject("shadows")), wheel(g.getJSONObject("mids")),
+                    wheel(g.getJSONObject("highlights")),
+                    if (g.has("lut")) g.getString("lut") else null,
+                    if (g.has("lutName")) g.getString("lutName") else null,
+                    g.optDouble("strength", 1.0).toFloat(),
+                )
+            } ?: Grade(),
+            beats = json.optJSONArray("beats")?.let { a -> (0 until a.length()).map(a::getLong) }.orEmpty(),
+            songMs = json.optLong("songMs"),
             ratio = runCatching { Ratio.valueOf(json.optString("ratio")) }.getOrDefault(Ratio.TALL),
             enhance = json.optBoolean("enhance"),
             captionColor = json.optInt("captionColor", 0xFFFFD60A.toInt()),
@@ -193,6 +236,12 @@ class Drafts(private val context: Context) {
     private fun readable(uri: Uri): Boolean = runCatching {
         context.contentResolver.openAssetFileDescriptor(uri, "r")!!.close()
     }.isSuccess
+
+    private fun wheel(w: Wheel) =
+        JSONObject().put("x", w.x.toDouble()).put("y", w.y.toDouble()).put("light", w.light.toDouble())
+
+    private fun wheel(o: JSONObject) =
+        Wheel(o.getDouble("x").toFloat(), o.getDouble("y").toFloat(), o.getDouble("light").toFloat())
 
     private fun JSONArray.objects() = (0 until length()).map(::getJSONObject)
 

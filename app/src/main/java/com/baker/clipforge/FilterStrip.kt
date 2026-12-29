@@ -86,7 +86,7 @@ fun FilterStrip(clip: Clip?, selected: Filter, onPick: (Filter) -> Unit) {
  * A close likeness of each filter for the small tiles. The preview and the export use the real
  * effects, so those are the reference.
  */
-private fun Filter.swatch(): ColorMatrix {
+fun Filter.swatch(): ColorMatrix {
     val result = AndroidColorMatrix()
     fun then(values: FloatArray) = result.postConcat(AndroidColorMatrix(values))
     fun scale(r: Float, g: Float, b: Float) =

@@ -41,9 +41,26 @@ data class Clip(
     val zoom: Float = 1f,
     val panX: Float = 0f,
     val panY: Float = 0f,
+    /** The video as it was before green screen was applied, so it can be redone or removed. */
+    val original: Original? = null,
 ) {
     /** Length on the output timeline, after speed. */
     val outputMs: Long get() = ((endMs - startMs) / speed).toLong()
+}
+
+/** The stretch of video a green screen copy was made from. */
+data class Original(val uri: Uri, val sourceMs: Long, val startMs: Long, val endMs: Long)
+
+/** [shortSide] sizes the picture unless [width] and [height] are set. 0 for [fps] or [mbps] means automatic. */
+data class ExportSettings(
+    val shortSide: Int = 720,
+    val width: Int = 0,
+    val height: Int = 0,
+    val fps: Int = 0,
+    val hevc: Boolean = false,
+    val mbps: Int = 0,
+) {
+    val custom: Boolean get() = width >= 144 && height >= 144
 }
 
 /** x/y are the centre of the text as a fraction of the frame; size is a fraction of frame width. */
@@ -97,7 +114,7 @@ data class Project(
     val musicVolume: Float = 0.8f,
     val voices: List<Voice> = emptyList(),
     val fades: Boolean = false,
-    val hd: Boolean = false,
+    val export: ExportSettings = ExportSettings(),
     val stickers: List<Sticker> = emptyList(),
     val musicStartMs: Long = 0,
     /** Brightness and contrast run -1..1, saturation -100..100. Zero leaves the picture alone. */
@@ -113,9 +130,21 @@ data class Project(
     /** Height of the caption's centre and its lettering size, as fractions of the frame. */
     val captionY: Float = 0.76f,
     val captionSize: Float = 0.07f,
+    val grade: Grade = Grade(),
+    /** Beat times in the music file, and that file's length. */
+    val beats: List<Long> = emptyList(),
+    val songMs: Long = 0,
 ) {
-    val outWidth: Int get() = if (hd) ratio.width * 3 / 2 else ratio.width
-    val outHeight: Int get() = if (hd) ratio.height * 3 / 2 else ratio.height
+    /** The shape the preview lays out, with a short side of 720. */
+    val frameWidth: Int
+        get() = if (!export.custom) ratio.width else even(export.width * 720f / minOf(export.width, export.height))
+    val frameHeight: Int
+        get() = if (!export.custom) ratio.height else even(export.height * 720f / minOf(export.width, export.height))
+    val outWidth: Int
+        get() = even(if (export.custom) export.width.toFloat() else ratio.width * export.shortSide / 720f)
+    val outHeight: Int
+        get() = even(if (export.custom) export.height.toFloat() else ratio.height * export.shortSide / 720f)
+    private fun even(v: Float) = (v / 2).toInt() * 2
     val durationMs: Long get() = clips.sumOf { it.outputMs }
     fun offsetOf(index: Int): Long = clips.take(index).sumOf { it.outputMs }
 

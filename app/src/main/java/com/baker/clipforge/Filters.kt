@@ -92,11 +92,12 @@ fun Clip.transform(): List<Effect> =
     )
 
 /** The chosen filter followed by any manual adjustments. */
-fun Project.colorEffects(): List<Effect> = buildList {
+fun Project.colorEffects(graded: Boolean = true): List<Effect> = buildList {
     addAll(filter.effects())
     if (brightness != 0f) add(Brightness(brightness))
     if (contrast != 0f) add(Contrast(contrast))
     if (saturation != 0f) add(HslAdjustment.Builder().adjustSaturation(saturation).build())
+    if (graded) grade.effect()?.let(::add)
     if (enhance) {
         add(Contrast(0.06f))
         add(HslAdjustment.Builder().adjustSaturation(8f).build())

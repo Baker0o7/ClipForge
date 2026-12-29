@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -74,6 +76,10 @@ class PreviewState(
     var positionMs by mutableLongStateOf(0L)
     var playing by mutableStateOf(false)
     var project = Project()
+    /** While held, shows the picture without the colour grade. */
+    var comparing by mutableStateOf(false)
+    /** Read by the blur shader on the player's own thread. */
+    @Volatile var blurNow = Look()
     private var effectsKey: List<Any> = listOf(Filter.NONE, 0f, 0f, 0f, false, 0, false, false, Ratio.TALL, VideoFx.NONE)
 
     fun toggle() {
@@ -98,10 +104,14 @@ class PreviewState(
             offset += c.outputMs
         }
         positionMs = target
+        blurNow = Look()
         syncMusic(force = true)
         syncVoice(force = true)
         syncPip(force = true)
     }
+
+    private val blurs: Boolean
+        get() = project.clips.any { it.transition == Transition.BLUR || it.transition == Transition.WHIP }
 
     /** Applies the settings of whichever clip is playing. */
     fun applyClip() {
@@ -111,17 +121,21 @@ class PreviewState(
         music.volume = if (recording) 0f else project.musicVolume
         val key = listOf(
             project.filter, project.brightness, project.contrast, project.saturation,
-            project.enhance, clip.turns, clip.mirrored, clip.fill, project.ratio, clip.fx, clip.zoom, clip.panX, clip.panY,
+            project.enhance, clip.turns, clip.mirrored, clip.fill, project.frameWidth, project.frameHeight, clip.fx,
+            clip.zoom, clip.panX, clip.panY, project.grade, comparing, blurs,
         )
         if (key != effectsKey) {
             effectsKey = key
             val transform = clip.transform()
             // A turned clip is letterboxed here the same way the export does it.
             val frame = if (transform.isEmpty() && !clip.fill && clip.fx == VideoFx.NONE && clip.zoom <= 1f) emptyList() else listOf(
-                Presentation.createForWidthAndHeight(project.ratio.width, project.ratio.height, clip.layout)
+                Presentation.createForWidthAndHeight(project.frameWidth, project.frameHeight, clip.layout)
             )
             val animated = if (clip.fx == VideoFx.NONE) emptyList() else listOf(FxEffect(clip.fx))
-            video.setVideoEffects(transform + frame + clip.framing() + project.colorEffects() + animated)
+            val blur = if (blurs) listOf(TransitionBlur { blurNow }) else emptyList()
+            video.setVideoEffects(
+                transform + frame + clip.framing() + project.colorEffects(graded = !comparing) + animated + blur
+            )
             // Redraws the frame while paused. The player ignores a seek to the very same spot, so
             // step a millisecond to one side.
             val at = video.currentPosition
@@ -133,6 +147,7 @@ class PreviewState(
         val i = video.currentMediaItemIndex
         val c = project.clips.getOrNull(i) ?: return
         positionMs = project.offsetOf(i) + (video.currentPosition / c.speed).toLong()
+        blurNow = if (blurs) project.lookAt(positionMs) else Look()
         syncMusic(force = false)
         syncVoice(force = false)
         syncPip(force = false)
@@ -263,6 +278,7 @@ fun rememberPreview(project: Project): PreviewState {
     }
     LaunchedEffect(
         project.filter, project.brightness, project.contrast, project.saturation, project.enhance, project.ratio,
+        project.frameWidth, project.frameHeight, project.grade, state.comparing,
         project.clips, project.originalMuted, project.musicVolume, state.recording,
     ) {
         state.project = project
@@ -299,7 +315,7 @@ fun PreviewPane(
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
         BoxWithConstraints(
-            Modifier.aspectRatio(project.ratio.width.toFloat() / project.ratio.height).clipToBounds()
+            Modifier.aspectRatio(project.frameWidth.toFloat() / project.frameHeight).clipToBounds()
                 .background(Color.Black)
         ) {
             val width = constraints.maxWidth
@@ -310,7 +326,7 @@ fun PreviewPane(
             // does not reliably follow a surface that resizes, which left the picture off-centre.
             val full = LocalConfiguration.current.screenWidthDp.dp
             val fullPx = with(LocalDensity.current) { full.toPx() }
-            key(project.ratio) {
+            key(project.frameWidth, project.frameHeight) {
                 AndroidView(
                     factory = {
                         (LayoutInflater.from(it).inflate(R.layout.player, null) as PlayerView)
@@ -325,9 +341,10 @@ fun PreviewPane(
                             rotationZ = look.turn
                             translationX = look.shift * width
                         }
-                        .requiredSize(full, full * project.ratio.height / project.ratio.width),
+                        .requiredSize(full, full * project.frameHeight / project.frameWidth),
                 )
             }
+            OutgoingPicture(preview, project, width, height)
             // The playhead moves many times a second. Deriving what is on screen from it means this
             // is only laid out again when that actually changes.
             val dim by remember(project) {
@@ -429,6 +446,53 @@ fun PreviewPane(
             }
         }
     }
+}
+
+/**
+ * The last frame of the clip before, drawn over the player while two clips mix. The export puts it
+ * in the video itself; here the filter is only approximated on it.
+ */
+@Composable
+private fun BoxScope.OutgoingPicture(preview: PreviewState, project: Project, width: Int, height: Int) {
+    val context = LocalContext.current
+    val frames = remember(project.clips, project.frameWidth, project.frameHeight) { mutableStateMapOf<Int, ImageBitmap>() }
+    LaunchedEffect(frames) {
+        for (i in project.clips.indices) {
+            if (project.mixLength(i) <= 0) continue
+            val frame = withContext(Dispatchers.IO) {
+                outgoingFrame(context, project.clips[i - 1], project.frameWidth / 2, project.frameHeight / 2)
+            }
+            if (frame != null) frames[i] = frame.asImageBitmap()
+        }
+    }
+    // Only while playing: a paused playhead at the start of a clip should show that clip.
+    val mixing by remember(project) {
+        derivedStateOf {
+            var start = 0L
+            var found: Pair<Int, Float>? = null
+            if (preview.playing) for (i in project.clips.indices) {
+                val length = project.mixLength(i)
+                val into = preview.positionMs - start
+                if (length > 0 && into >= 0 && into < length) found = i to into.toFloat() / length
+                start += project.clips[i].outputMs
+            }
+            found
+        }
+    }
+    val (index, progress) = mixing ?: return
+    val image = frames[index] ?: return
+    val look = project.clips[index].transition.outgoing(progress)
+    val colors = remember(project.filter) { ColorFilter.colorMatrix(project.filter.swatch()) }
+    Image(
+        image, null,
+        Modifier.matchParentSize().graphicsLayer {
+            alpha = look.alpha
+            translationX = look.shift * width
+            scaleX = look.scale
+            scaleY = look.scale
+        },
+        contentScale = ContentScale.FillBounds, colorFilter = colors,
+    )
 }
 
 @Composable

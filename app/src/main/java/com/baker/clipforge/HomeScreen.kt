@@ -76,6 +76,7 @@ fun HomeScreen(vm: EditorViewModel) {
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
+                QueueList(vm)
                 Text("Drafts", Modifier.padding(top = 24.dp), style = MaterialTheme.typography.titleMedium)
             }
         }

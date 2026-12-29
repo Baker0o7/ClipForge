@@ -38,6 +38,14 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/face.py" /tmp/face.png
           ffmpeg -f lavfi -i color=c=0x335577:size=1280x720:rate=30 -loop 1 -i /tmp/face.png -filter_complex \
             "[1:v]scale=-2:520[f];[0:v][f]overlay=x='(W-w)*t/5':y=100" -t 5 -c:v libx264 -pix_fmt yuv420p face.mp4
+      - name: Make green screen, background and click track files
+        run: |
+          cd app/src/androidTest/assets
+          ffmpeg -f lavfi -i color=c=0x00b140:size=720x1280:rate=30 -f lavfi -i color=c=red:size=300x400:rate=30 \
+            -filter_complex "[0][1]overlay=210:500" -t 4 -c:v libx264 -pix_fmt yuv420p green.mp4
+          ffmpeg -f lavfi -i color=c=0x2040c0:size=900x900 -vf "drawbox=x=350:y=100:w=200:h=200:color=yellow:t=fill" \
+            -frames:v 1 bg.png
+          ffmpeg -f lavfi -i "aevalsrc='sin(2*PI*1000*t)*lt(mod(t,0.5),0.03)':s=44100:d=20" clicks.wav
       - name: Allow hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

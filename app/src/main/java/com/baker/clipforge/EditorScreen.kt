@@ -39,6 +39,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ClosedCaption
@@ -87,7 +90,7 @@ import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, ADJUST, SOUND, RATIO, EFFECTS, TRANSITION, ZOOM, VOICE_FX }
+private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, ADJUST, SOUND, RATIO, EFFECTS, TRANSITION, ZOOM, VOICE_FX, GRADE, BEATS }
 
 @Composable
 fun EditorScreen(vm: EditorViewModel) {
@@ -96,6 +99,10 @@ fun EditorScreen(vm: EditorViewModel) {
     val preview = rememberPreview(project)
     var panel by remember { mutableStateOf(Panel.NONE) }
     var captioning by remember { mutableStateOf(false) }
+    var greenScreening by remember { mutableStateOf(false) }
+    // Set when the export is left to run while editing carries on.
+    var exportHidden by remember { mutableStateOf(false) }
+    var showingQueue by remember { mutableStateOf(false) }
     var confirmReframe by remember { mutableStateOf(false) }
     var editingText by remember { mutableStateOf<TextItem?>(null) }
     var editingStickerId by remember { mutableStateOf<Long?>(null) }
@@ -223,6 +230,12 @@ fun EditorScreen(vm: EditorViewModel) {
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Close, "Back to drafts", Modifier.size(20.dp)) }
             Spacer(Modifier.weight(1f))
+            if (vm.exporting && exportHidden) {
+                TextButton({ showingQueue = true }) {
+                    val waiting = vm.jobs.count { it.state == JobState.QUEUED }
+                    Text("Exporting ${vm.progress}%" + if (waiting > 0) " · $waiting waiting" else "")
+                }
+            }
             GradientButton("Export") { preview.video.pause(); choosingExport = true }
         }
 
@@ -316,9 +329,11 @@ fun EditorScreen(vm: EditorViewModel) {
                 Panel.FILTER -> FilterStrip(clip ?: project.clips.firstOrNull(), project.filter) { f ->
                     vm.edit { it.copy(filter = f) }
                 }
-                Panel.RATIO -> Chips(Ratio.entries, { it.label }, project.ratio) { r ->
-                    vm.edit { it.copy(ratio = r) }
+                Panel.RATIO -> Chips(Ratio.entries, { it.label }, project.ratio.takeIf { !project.export.custom }) { r ->
+                    vm.edit { it.copy(ratio = r, export = it.export.copy(width = 0, height = 0)) }
                 }
+                Panel.GRADE -> GradePanel(vm, preview)
+                Panel.BEATS -> BeatsPanel(vm) { pickMusic.launch(arrayOf("audio/*")) }
                 Panel.EFFECTS -> if (clip != null) Column {
                     Chips(VideoFx.entries, { it.label }, clip.fx) { fx -> vm.updateSelected { it.copy(fx = fx) } }
                     TextButton({ vm.edit { p -> p.copy(clips = p.clips.map { it.copy(fx = clip.fx) }) } }) {
@@ -396,6 +411,8 @@ fun EditorScreen(vm: EditorViewModel) {
                     }
                     Tool(Icons.Rounded.AddPhotoAlternate, "Sticker") { addSticker() }
                     Tool(Icons.Rounded.MusicNote, "Music") { pickMusic.launch(arrayOf("audio/*")) }
+                    Tool(Icons.Rounded.GraphicEq, "Beats", panel == Panel.BEATS) { toggle(Panel.BEATS) }
+                    Tool(Icons.Rounded.Palette, "Grade", !project.grade.isNeutral) { toggle(Panel.GRADE) }
                     Tool(Icons.Rounded.AutoAwesome, "Effects") {
                         var end = 0L
                         val under = project.clips.firstOrNull { end += it.outputMs; preview.positionMs < end }
@@ -415,7 +432,10 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.Tune, "Adjust", panel == Panel.ADJUST) { toggle(Panel.ADJUST) }
                     Tool(Icons.Rounded.Hd, "Enhance", project.enhance) {
                         // Turning it on also selects 1080p; the export sheet can still change that.
-                        vm.edit { it.copy(enhance = !it.enhance, hd = it.hd || !it.enhance) }
+                        vm.edit {
+                            val side = if (it.enhance) it.export.shortSide else maxOf(it.export.shortSide, 1080)
+                            it.copy(enhance = !it.enhance, export = it.export.copy(shortSide = side))
+                        }
                     }
                     Tool(Icons.Rounded.Gradient, "Fades", project.fades) { vm.edit { it.copy(fades = !it.fades) } }
                 } else {
@@ -431,6 +451,10 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
                     Tool(Icons.Rounded.AcUnit, "Freeze") { preview.video.pause(); vm.freeze(preview.positionMs) }
                     Tool(Icons.Rounded.Face, "Reframe") { preview.video.pause(); vm.reframe(clip.id) }
+                    Tool(Icons.Rounded.Wallpaper, "Green screen", clip.original != null) {
+                        preview.video.pause()
+                        greenScreening = true
+                    }
                     Tool(Icons.Rounded.AspectRatio, "Fill", clip.fill) { vm.updateSelected { it.copy(fill = !it.fill) } }
                     Tool(Icons.Rounded.RotateRight, "Rotate") { vm.updateSelected { it.copy(turns = (it.turns + 1) % 4) } }
                     Tool(Icons.Rounded.Flip, "Mirror") { vm.updateSelected { it.copy(mirrored = !it.mirrored) } }
@@ -479,30 +503,15 @@ fun EditorScreen(vm: EditorViewModel) {
         }
     }
 
-    if (choosingExport) ModalBottomSheet({ choosingExport = false }) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
-            Text("Export video", style = MaterialTheme.typography.titleLarge)
-            Text("${time(project.durationMs)} · MP4 · ${project.ratio.label}", color = Muted)
-            Row(Modifier.padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf(
-                    Triple(false, "720p", "Smaller file"),
-                    Triple(true, "1080p", "Sharper picture"),
-                ).forEach { (hd, size, note) ->
-                    val picked = project.hd == hd
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                            .background(if (picked) Accent.copy(alpha = 0.16f) else Raised)
-                            .border(2.dp, if (picked) Accent else Color.Transparent, RoundedCornerShape(16.dp))
-                            .clickable { vm.edit { it.copy(hd = hd) } }.padding(16.dp),
-                    ) {
-                        Text(size, style = MaterialTheme.typography.titleLarge)
-                        Text(note, color = Muted, style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
-            GradientButton("Save to gallery", Modifier.fillMaxWidth()) { choosingExport = false; vm.export() }
-        }
+    if (choosingExport) ExportSheet(vm, { choosingExport = false }) {
+        // A second export joins the queue without interrupting.
+        if (!vm.exporting) exportHidden = false
+        vm.export()
     }
+    if (showingQueue) ModalBottomSheet({ showingQueue = false }) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) { QueueList(vm) }
+    }
+    if (greenScreening && clip != null) GreenScreenSheet(vm, clip) { greenScreening = false }
 
     vm.stabilizing?.let { percent ->
         AlertDialog(
@@ -614,12 +623,14 @@ fun EditorScreen(vm: EditorViewModel) {
         )
     }
 
-    if (vm.exporting) {
+    if (vm.exporting && !exportHidden) {
+        val running = vm.jobs.find { it.state == JobState.RUNNING }
         AlertDialog(
             onDismissRequest = {},
             title = { Text("Exporting ${vm.progress}%") },
             text = { LinearProgressIndicator(progress = { vm.progress / 100f }, Modifier.fillMaxWidth()) },
-            confirmButton = { TextButton({ vm.cancelExport() }) { Text("Cancel") } },
+            confirmButton = { TextButton({ exportHidden = true }) { Text("Keep editing") } },
+            dismissButton = { TextButton({ running?.let { vm.cancelExport(it.id) } }) { Text("Cancel") } },
         )
     }
 }
@@ -637,6 +648,8 @@ private val Panel.title: String
         Panel.ZOOM -> "Zoom and reframe"
         Panel.VOICE_FX -> "Voice changer"
         Panel.SOUND -> "Sound"
+        Panel.GRADE -> "Colour grading"
+        Panel.BEATS -> "Beat sync"
         Panel.NONE -> ""
     }
 

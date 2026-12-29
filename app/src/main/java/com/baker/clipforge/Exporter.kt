@@ -29,6 +29,7 @@ import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
@@ -76,24 +77,39 @@ fun loadBitmap(context: Context, uri: Uri, width: Int): Bitmap? = runCatching {
     }
 }.getOrNull()
 
+/** The bitrate used when none is chosen, in megabits a second. */
+fun autoMbps(p: Project): Int {
+    val pixels = p.outWidth.toLong() * p.outHeight
+    val base = when {
+        pixels <= 1_000_000 -> 6
+        pixels <= 2_200_000 -> 12
+        pixels <= 4_000_000 -> 20
+        else -> 36
+    }
+    val rated = if (p.export.fps == 60) base * 3 / 2 else base
+    // H.265 needs less for the same picture.
+    return if (p.export.hevc) (rated * 7 / 10) else rated
+}
+
 /** Must be used from the main thread. */
 class Exporter(private val context: Context) {
     private var transformer: Transformer? = null
     private var output: File? = null
     private var run = 0
 
-    fun start(project: Project, onDone: (Uri) -> Unit, onFailed: (String) -> Unit) {
+    /** [onDone] also gets what was really written, as the phone may not manage what was asked. */
+    fun start(project: Project, onDone: (Uri, String) -> Unit, onFailed: (String) -> Unit) {
         val file = File(context.cacheDir, "export_${System.currentTimeMillis()}.mp4")
         output = file
         val mine = ++run
         val t = Transformer.Builder(context)
-            .setVideoMimeType(MimeTypes.VIDEO_H264)
+            .setVideoMimeType(if (project.export.hevc) MimeTypes.VIDEO_H265 else MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .setEncoderFactory(
                 DefaultEncoderFactory.Builder(context)
                     .setRequestedVideoEncoderSettings(
                         VideoEncoderSettings.Builder()
-                            .setBitrate(if (project.hd) 12_000_000 else 6_000_000)
+                            .setBitrate(bitrate(project))
                             .build()
                     )
                     .build()
@@ -107,7 +123,10 @@ class Exporter(private val context: Context) {
                         file.delete()
                         context.mainExecutor.execute {
                             if (mine != run) result.onSuccess { context.contentResolver.delete(it, null, null) }
-                            else result.fold(onDone) { onFailed(it.message ?: "Could not save video") }
+                            else result.fold({
+                                val codec = if (exportResult.videoMimeType == MimeTypes.VIDEO_H265) "H.265" else "H.264"
+                                onDone(it, "${exportResult.width}×${exportResult.height} $codec")
+                            }) { onFailed(it.message ?: "Could not save video") }
                         }
                     }
                 }
@@ -155,6 +174,8 @@ class Exporter(private val context: Context) {
             )
             video += clip.framing()
             if (clip.volume != 1f) audio += gain(clip.volume)
+            // Before the colour effects, so that the outgoing frame is coloured with everything else.
+            outgoing(p, p.clips.indexOf(clip))?.let { video += OverlayEffect(listOf<TextureOverlay>(it)) }
             video += p.colorEffects()
             if (clip.fx != VideoFx.NONE) video += FxEffect(clip.fx)
             if (clip.speed != 1f || clip.voiceFx != VoiceFx.NONE) {
@@ -191,8 +212,12 @@ class Exporter(private val context: Context) {
         val builder = Composition.Builder(tracks)
             .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
         val frameEffects = mutableListOf<Effect>()
+        if (p.export.fps > 0) frameEffects += FrameDropEffect.createDefaultFrameDropEffect(p.export.fps.toFloat())
+        if (p.clips.any { it.transition == Transition.BLUR || it.transition == Transition.WHIP }) {
+            frameEffects += TransitionBlur { p.lookAt(it / 1000) }
+        }
         // Transitions and fades go first, so text stays readable through them.
-        if (p.clips.any { it.transition != Transition.NONE }) frameEffects.addAll(transitions(p))
+        if (p.clips.any { it.transition != Transition.NONE && !it.transition.mixes }) frameEffects.addAll(transitions(p))
         if (p.fades) frameEffects += fade(p)
         // Stickers go first so that text is drawn on top of them.
         val base = minOf(p.outWidth, p.outHeight)
@@ -229,6 +254,37 @@ class Exporter(private val context: Context) {
             )
         }
         return listOf(move, cover)
+    }
+
+    /** The last frame of the clip before, laid over the start of clip [index] while the two mix. */
+    private fun outgoing(p: Project, index: Int): BitmapOverlay? {
+        val length = p.mixLength(index)
+        if (length <= 0) return null
+        val clip = p.clips[index]
+        val bitmap = outgoingFrame(context, p.clips[index - 1], p.outWidth, p.outHeight) ?: return null
+        // Times here are the source video's own, before any change of speed.
+        val lengthUs = length * 1000 * clip.speed
+        return object : BitmapOverlay() {
+            private var first = -1L
+            override fun getBitmap(presentationTimeUs: Long) = bitmap
+            override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
+                if (first < 0) first = presentationTimeUs
+                val progress = (presentationTimeUs - first) / lengthUs
+                val look = if (progress >= 1f) Outgoing(alpha = 0f) else clip.transition.outgoing(progress)
+                // The right edge of the frame is placed, which lets it slide off to the left.
+                return StaticOverlaySettings.Builder()
+                    .setOverlayFrameAnchor(if (look.shift < 0) 1f else 0f, 0f)
+                    .setBackgroundFrameAnchor(if (look.shift < 0) (1 + 2 * look.shift).coerceAtLeast(-1f) else 0f, 0f)
+                    .setScale(look.scale, look.scale)
+                    .setAlphaScale(look.alpha)
+                    .build()
+            }
+        }
+    }
+
+    private fun bitrate(p: Project): Int {
+        if (p.export.mbps > 0) return p.export.mbps * 1_000_000
+        return autoMbps(p) * 1_000_000
     }
 
     /** One overlay for all the subtitles, redrawn only when the spoken word changes. */

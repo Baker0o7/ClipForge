@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.nativeCanvas
@@ -135,7 +136,10 @@ fun Timeline(
                 Modifier.width(widthOf(project.durationMs))
                     .pointerInput(Unit) { detectTapGestures { onSelect(null) } }
             ) {
-                Ruler(project.durationMs)
+                val beats = remember(project.beats, project.musicStartMs, project.songMs, project.music, project.durationMs) {
+                    project.beatTimes()
+                }
+                Ruler(project.durationMs, beats)
                 Box {
                     Row(Modifier.height(FRAME)) {
                         project.clips.forEach { clip ->
@@ -194,7 +198,7 @@ fun Timeline(
 
 /** Time marks, spaced so the labels never collide at the current zoom. */
 @Composable
-private fun Ruler(durationMs: Long) {
+private fun Ruler(durationMs: Long, beats: List<Long>) {
     val zoom = LocalZoom.current
     val step = listOf(1, 2, 5, 10, 30, 60).firstOrNull { it * zoom >= 56f } ?: 120
     val density = LocalDensity.current
@@ -207,6 +211,9 @@ private fun Ruler(durationMs: Long) {
     // Drawn in one pass: a text element per mark is slow to lay out on long videos.
     Canvas(Modifier.width(widthOf(durationMs)).height(18.dp)) {
         val perSecond = size.width / (durationMs.coerceAtLeast(1) / 1000f)
+        for (beat in beats) {
+            drawCircle(Accent, 2.dp.toPx(), Offset(beat / 1000f * perSecond, size.height - 2.dp.toPx()))
+        }
         for (second in 0..(durationMs / 1000).toInt() step step) {
             drawContext.canvas.nativeCanvas.drawText(
                 "%d:%02d".format(second / 60, second % 60), second * perSecond, -paint.fontMetrics.ascent, paint,
