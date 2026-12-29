@@ -305,7 +305,10 @@ fun EditorScreen(vm: EditorViewModel) {
             },
         )
 
-        if (panel != Panel.NONE) PanelSheet(panel.title, { panel = Panel.NONE }) {
+        if (panel != Panel.NONE) PanelSheet(
+            panel.title, { panel = Panel.NONE },
+            action = { if (panel == Panel.GRADE) CompareButton(preview) },
+        ) {
             when (panel) {
                 Panel.TRIM -> if (clip != null) TrimPanel(clip) { start, end ->
                     vm.updateSelected { it.copy(startMs = start, endMs = end) }
@@ -332,7 +335,7 @@ fun EditorScreen(vm: EditorViewModel) {
                 Panel.RATIO -> Chips(Ratio.entries, { it.label }, project.ratio.takeIf { !project.export.custom }) { r ->
                     vm.edit { it.copy(ratio = r, export = it.export.copy(width = 0, height = 0)) }
                 }
-                Panel.GRADE -> GradePanel(vm, preview)
+                Panel.GRADE -> GradePanel(vm)
                 Panel.BEATS -> BeatsPanel(vm) { pickMusic.launch(arrayOf("audio/*")) }
                 Panel.EFFECTS -> if (clip != null) Column {
                     Chips(VideoFx.entries, { it.label }, clip.fx) { fx -> vm.updateSelected { it.copy(fx = fx) } }
@@ -670,7 +673,9 @@ private fun ColumnScope.EmptyState(canUndo: Boolean, onUndo: () -> Unit, onAdd: 
 }
 
 @Composable
-private fun PanelSheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+private fun PanelSheet(
+    title: String, onClose: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable () -> Unit,
+) {
     Surface(
         Modifier.fillMaxWidth(),
         color = Sheet,
@@ -679,6 +684,7 @@ private fun PanelSheet(title: String, onClose: () -> Unit, content: @Composable 
         Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                action()
                 IconButton(onClose) { Icon(Icons.Rounded.Check, "Close panel") }
             }
             content()

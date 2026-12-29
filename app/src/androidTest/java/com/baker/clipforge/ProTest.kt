@@ -189,6 +189,7 @@ class ProTest {
             })
             ui { vm.importLut(Uri.fromFile(lut)) }
             waitUntil("LUT", 1) { vm.project.grade.lut != null }
+            tap("LUT")
             shoot("p7-grade-lut")
             device.pressBack()
             ui {
@@ -198,12 +199,13 @@ class ProTest {
                 vm.export()
                 assertEquals(1, vm.jobs.count { it.state == JobState.QUEUED })
             }
-            tap("Export")
-            shoot("p8-export-sheet")
-            device.pressBack()
             waitUntil("Queue", 8) { !vm.exporting }
             var done = emptyList<ExportJob>()
             ui { done = vm.jobs.takeLast(2); vm.exported = null }
+            tap("Export")
+            shoot("p8-export-sheet")
+            device.pressBack()
+            SystemClock.sleep(800)
             done.forEachIndexed { i, job ->
                 Log.i("ProTest", "queued$i: ${job.state} ${job.detail}")
                 assertNotNull("Queued export $i failed: ${job.detail}", job.uri)

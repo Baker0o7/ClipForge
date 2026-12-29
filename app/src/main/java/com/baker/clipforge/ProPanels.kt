@@ -58,35 +58,36 @@ private fun <T> Choices(options: List<T>, label: (T) -> String, selected: T?, on
 
 private enum class GradeTab(val label: String) { PRESETS("Presets"), CURVES("Curves"), WHEELS("Wheels"), LUT("LUT") }
 
+/** Held down to see the picture without the grade. */
 @Composable
-fun GradePanel(vm: EditorViewModel, preview: PreviewState) {
+fun CompareButton(preview: PreviewState) {
+    DisposableEffect(Unit) { onDispose { preview.comparing = false } }
+    Text(
+        if (preview.comparing) "Before" else "Hold to compare",
+        Modifier.clip(CircleShape).background(if (preview.comparing) Accent else Raised)
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    preview.comparing = true
+                    tryAwaitRelease()
+                    preview.comparing = false
+                })
+            }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        color = if (preview.comparing) Color.Black else Color.White,
+        style = MaterialTheme.typography.labelMedium,
+    )
+}
+
+@Composable
+fun GradePanel(vm: EditorViewModel) {
     val grade = vm.project.grade
     var tab by remember { mutableStateOf(GradeTab.PRESETS) }
     fun set(change: (Grade) -> Grade) = vm.edit { it.copy(grade = change(it.grade)) }
     val pickLut = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importLut(uri)
     }
-    DisposableEffect(Unit) { onDispose { preview.comparing = false } }
-
     Column {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Choices(GradeTab.entries, { it.label }, tab) { tab = it } }
-            // Held down to see the picture without the grade.
-            Text(
-                if (preview.comparing) "Before" else "Hold: before",
-                Modifier.clip(CircleShape).background(if (preview.comparing) Accent else Raised)
-                    .pointerInput(Unit) {
-                        detectTapGestures(onPress = {
-                            preview.comparing = true
-                            tryAwaitRelease()
-                            preview.comparing = false
-                        })
-                    }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                color = if (preview.comparing) Color.Black else Color.White,
-                style = MaterialTheme.typography.labelMedium,
-            )
-        }
+        Choices(GradeTab.entries, { it.label }, tab) { tab = it }
         Column(Modifier.height(190.dp).verticalScroll(rememberScrollState())) {
             when (tab) {
                 GradeTab.PRESETS -> {

@@ -30,6 +30,8 @@ data class ExportJob(
     val percent: Int = 0,
     val uri: Uri? = null,
     val detail: String = "",
+    /** What had to be changed for this phone to manage it. */
+    val note: String = "",
 )
 
 class EditorViewModel(app: Application) : AndroidViewModel(app) {
@@ -683,14 +685,31 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         exporter.start(
             job.project,
             onDone = { uri, detail ->
-                update(job.id) { it.copy(state = JobState.DONE, percent = 100, uri = uri, detail = detail) }
+                update(job.id) { it.copy(state = JobState.DONE, percent = 100, uri = uri, detail = detail + it.note) }
                 if (jobs.none { it.state == JobState.QUEUED }) exported = uri
                 else message = "Video ${job.id} saved, starting the next"
                 finished()
             },
             onFailed = { reason ->
-                update(job.id) { it.copy(state = JobState.FAILED, detail = reason) }
-                message = "Export failed. $reason"
+                // Not every phone can encode H.265 or anything above 1080p, so try something easier.
+                val wanted = job.project.export
+                val easier = when {
+                    wanted.hevc -> wanted.copy(hevc = false) to "H.265"
+                    !wanted.custom && wanted.shortSide > 1080 -> wanted.copy(shortSide = 1080) to "that size"
+                    else -> null
+                }
+                if (easier == null) {
+                    update(job.id) { it.copy(state = JobState.FAILED, detail = reason) }
+                    message = "Export failed. $reason"
+                } else {
+                    update(job.id) {
+                        it.copy(
+                            project = it.project.copy(export = easier.first), state = JobState.QUEUED, percent = 0,
+                            note = it.note + " · this phone could not do ${easier.second}",
+                        )
+                    }
+                    message = "This phone could not do ${easier.second}, trying again without it"
+                }
                 finished()
             },
         )
