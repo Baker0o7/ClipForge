@@ -154,7 +154,7 @@ fun EditorScreen(vm: EditorViewModel) {
         AlertDialog(
             onDismissRequest = {},
             title = { Text("Recording voiceover") },
-            text = { Text("${time(preview.positionMs)} / ${time(project.durationMs)}") },
+            text = { Clock(preview, project.durationMs) },
             confirmButton = { TextButton({ stopRecording() }) { Text("Stop") } },
         )
     }
@@ -243,10 +243,7 @@ fun EditorScreen(vm: EditorViewModel) {
         }
 
         Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
-            Row(Modifier.align(Alignment.CenterStart)) {
-                Text(time(preview.positionMs), style = MaterialTheme.typography.labelLarge)
-                Text(" / ${time(project.durationMs)}", style = MaterialTheme.typography.labelLarge, color = Muted)
-            }
+            Clock(preview, project.durationMs, Modifier.align(Alignment.CenterStart))
             Box(
                 Modifier.align(Alignment.Center).size(44.dp).clip(CircleShape).background(Color.White)
                     .clickable { preview.toggle() },
@@ -832,6 +829,15 @@ private fun Tool(
             contentAlignment = Alignment.Center,
         ) { Icon(icon, null, Modifier.size(22.dp), tint = tint) }
         Text(label, Modifier.padding(top = 4.dp), color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    }
+}
+
+/** On its own so that the ticking time redraws only this. */
+@Composable
+private fun Clock(preview: PreviewState, durationMs: Long, modifier: Modifier = Modifier) {
+    Row(modifier) {
+        Text(time(preview.positionMs), style = MaterialTheme.typography.labelLarge)
+        Text(" / ${time(durationMs)}", style = MaterialTheme.typography.labelLarge, color = Muted)
     }
 }
 

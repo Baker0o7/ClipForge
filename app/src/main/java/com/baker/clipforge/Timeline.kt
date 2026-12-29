@@ -1,9 +1,12 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.baker.clipforge
 
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
-import androidx.compose.foundation.Image
+import android.util.LruCache
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,21 +30,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 private const val DEFAULT_ZOOM = 56f // dp per second
 private val FRAME = 56.dp
+private const val MAX_STRIP_PX = 120_000f
 
 private val LocalZoom = compositionLocalOf { DEFAULT_ZOOM }
 
@@ -62,8 +75,13 @@ fun Timeline(
     onCaption: (Caption) -> Unit,
 ) {
     val scroll = rememberScrollState()
-    var zoom by rememberSaveable { mutableFloatStateOf(DEFAULT_ZOOM) }
-    val pxPerMs = with(LocalDensity.current) { zoom.dp.toPx() } / 1000f
+    var pinched by rememberSaveable { mutableFloatStateOf(DEFAULT_ZOOM) }
+    val density = LocalDensity.current
+    // A long video at a high zoom would be wider than Android can lay out, which crashes.
+    val most = (MAX_STRIP_PX * 1000f / (density.density * project.durationMs.coerceAtLeast(1))).coerceAtMost(160f)
+    val zoom = pinched.coerceAtMost(most)
+    val currentMost by rememberUpdatedState(most)
+    val pxPerMs = with(density) { zoom.dp.toPx() } / 1000f
     val dragged by scroll.interactionSource.collectIsDraggedAsState()
     var scrubbing by remember { mutableStateOf(false) }
 
@@ -71,16 +89,26 @@ fun Timeline(
         if (dragged) {
             scrubbing = true
             preview.video.pause()
-        } else if (!scroll.isScrollInProgress) {
+        } else if (!scroll.isScrollInProgress && scrubbing) {
+            // Lands exactly where the finger left it.
+            preview.seek((scroll.value / pxPerMs).toLong())
             scrubbing = false
         }
     }
     LaunchedEffect(scrubbing, pxPerMs) {
-        if (scrubbing) snapshotFlow { scroll.value }.collect { preview.seek((it / pxPerMs).toLong()) }
+        preview.video.isScrubbingModeEnabled = scrubbing
+        // Seeking on every pixel floods the decoder, so take the latest position a few times a second.
+        if (scrubbing) snapshotFlow { scroll.value }.conflate().collect {
+            preview.seek((it / pxPerMs).toLong())
+            delay(40)
+        }
     }
-    // maxValue changes once a new clip has been measured, so it is a key too.
-    LaunchedEffect(preview.positionMs, scrubbing, scroll.maxValue, pxPerMs) {
-        if (!scrubbing) scroll.scrollTo((preview.positionMs * pxPerMs).roundToInt())
+    // Watched here rather than read above, so playback does not redraw the whole timeline.
+    // maxValue changes once a new clip has been measured, so it is watched too.
+    LaunchedEffect(scrubbing, pxPerMs) {
+        if (!scrubbing) snapshotFlow { preview.positionMs to scroll.maxValue }.collect { (ms, _) ->
+            scroll.scrollTo((ms * pxPerMs).roundToInt())
+        }
     }
 
     CompositionLocalProvider(LocalZoom provides zoom) {
@@ -93,7 +121,7 @@ fun Timeline(
                 do {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     if (event.changes.count { it.pressed } > 1) {
-                        zoom = (zoom * event.calculateZoom()).coerceIn(12f, 160f)
+                        pinched = (pinched.coerceAtMost(currentMost) * event.calculateZoom()).coerceIn(12f, 160f)
                         event.changes.forEach { it.consume() }
                     }
                 } while (event.changes.any { it.pressed })
@@ -169,12 +197,19 @@ fun Timeline(
 private fun Ruler(durationMs: Long) {
     val zoom = LocalZoom.current
     val step = listOf(1, 2, 5, 10, 30, 60).firstOrNull { it * zoom >= 56f } ?: 120
-    Box(Modifier.width(widthOf(durationMs)).height(18.dp)) {
+    val density = LocalDensity.current
+    val paint = remember(density) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = Muted.toArgb()
+            textSize = with(density) { 11.sp.toPx() }
+        }
+    }
+    // Drawn in one pass: a text element per mark is slow to lay out on long videos.
+    Canvas(Modifier.width(widthOf(durationMs)).height(18.dp)) {
+        val perSecond = size.width / (durationMs.coerceAtLeast(1) / 1000f)
         for (second in 0..(durationMs / 1000).toInt() step step) {
-            Text(
-                "%d:%02d".format(second / 60, second % 60),
-                Modifier.offset(x = widthOf(second * 1000L)).wrapContentWidth(unbounded = true),
-                style = MaterialTheme.typography.labelSmall, color = Muted, maxLines = 1,
+            drawContext.canvas.nativeCanvas.drawText(
+                "%d:%02d".format(second / 60, second % 60), second * perSecond, -paint.fontMetrics.ascent, paint,
             )
         }
     }
@@ -203,21 +238,36 @@ private fun Bar(startMs: Long, endMs: Long, label: String, color: Color, onClick
 private fun ClipStrip(clip: Clip, selected: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
     val width = widthOf(clip.outputMs)
-    val count = ceil(width / FRAME).toInt().coerceAtLeast(1)
-    val frames by produceState(emptyList<Bitmap>(), clip.uri, clip.startMs, clip.endMs, count) {
-        value = withContext(Dispatchers.IO) { frames(context, clip, count.coerceAtMost(24)) }
+    // Fixed by the video's length, not the zoom, so that pinching does not decode frames again.
+    val count = ((clip.endMs - clip.startMs) / 1000).toInt().coerceIn(1, 16)
+    val key = "${clip.uri}|${clip.startMs}|${clip.endMs}"
+    val frames by produceState(thumbnails.get(key).orEmpty(), key) {
+        value = thumbnails.get(key) ?: withContext(Dispatchers.IO) { frames(context, clip, count) }
+            .also { if (it.isNotEmpty()) thumbnails.put(key, it) }
     }
+    val images = remember(frames) { frames.map { it.asImageBitmap() } }
     val shape = RoundedCornerShape(10.dp)
     Box(
         Modifier.width(width).fillMaxHeight().padding(horizontal = 1.dp).clip(shape).background(Raised)
             .clickable(onClick = onClick)
             .border(2.dp, if (selected) Color.White else Color.Transparent, shape),
     ) {
-        Row(Modifier.padding(if (selected) 2.dp else 0.dp).clip(RoundedCornerShape(8.dp))) {
-            if (frames.isNotEmpty()) repeat(count) { i ->
-                Image(
-                    frames[i * frames.size / count].asImageBitmap(), null,
-                    Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop,
+        Canvas(Modifier.fillMaxSize().padding(if (selected) 2.dp else 0.dp).clip(RoundedCornerShape(8.dp))) {
+            if (images.isEmpty()) return@Canvas
+            val cells = ceil(size.width / FRAME.toPx()).toInt().coerceAtLeast(1)
+            val cell = size.width / cells
+            for (i in 0 until cells) {
+                val image = images[(i.toLong() * images.size / cells).toInt()]
+                // The middle of the frame, in the shape of the cell.
+                val scale = maxOf(cell / image.width, size.height / image.height)
+                val w = (cell / scale).toInt().coerceIn(1, image.width)
+                val h = (size.height / scale).toInt().coerceIn(1, image.height)
+                drawImage(
+                    image,
+                    srcOffset = IntOffset((image.width - w) / 2, (image.height - h) / 2),
+                    srcSize = IntSize(w, h),
+                    dstOffset = IntOffset((i * cell).toInt(), 0),
+                    dstSize = IntSize(ceil(cell).toInt(), size.height.toInt()),
                 )
             }
         }
@@ -230,14 +280,23 @@ private fun ClipStrip(clip: Clip, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-private fun frames(context: Context, clip: Clip, count: Int): List<Bitmap> {
+/** Thumbnails already decoded, so that they are not read again when a strip comes back. */
+private val thumbnails = object : LruCache<String, List<Bitmap>>(16 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: List<Bitmap>) = value.sumOf { it.allocationByteCount }
+}
+
+private suspend fun frames(context: Context, clip: Clip, count: Int): List<Bitmap> {
     val r = MediaMetadataRetriever()
     return try {
         r.setDataSource(context, clip.uri)
         (0 until count).mapNotNull {
+            // Stops early when the strip is gone or the clip has changed.
+            currentCoroutineContext().ensureActive()
             val at = clip.startMs + (clip.endMs - clip.startMs) * it / count
             r.getScaledFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 120, 120)
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         emptyList()
     } finally {

@@ -3,6 +3,8 @@
 package com.baker.clipforge
 
 import android.net.Uri
+import android.util.Log
+import android.widget.Toast
 import android.view.LayoutInflater
 import android.view.TextureView
 import androidx.compose.foundation.Image
@@ -43,7 +45,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -187,7 +191,15 @@ fun rememberPreview(project: Project): PreviewState {
     val context = LocalContext.current
     val state = remember {
         PreviewState(
-            ExoPlayer.Builder(context).build(),
+            ExoPlayer.Builder(context)
+                // Gives way to phone calls and other apps, and stops when headphones are pulled out.
+                .setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
+                        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                    true,
+                )
+                .setHandleAudioBecomingNoisy(true)
+                .build(),
             ExoPlayer.Builder(context).build(),
             ExoPlayer.Builder(context).build(),
             ExoPlayer.Builder(context).build(),
@@ -201,6 +213,14 @@ fun rememberPreview(project: Project): PreviewState {
     DisposableEffect(Unit) {
         val listener = object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = state.applyClip()
+            // Otherwise the next seek or added clip would start playing by itself.
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) state.video.pause()
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                Log.e("ClipForge", "Preview failed", error)
+                Toast.makeText(context, "This video cannot be played: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
+            }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 state.playing = isPlaying
                 state.music.playWhenReady = isPlaying
@@ -308,11 +328,17 @@ fun PreviewPane(
                         .requiredSize(full, full * project.ratio.height / project.ratio.width),
                 )
             }
-            val dim = 1f - project.brightnessAt(preview.positionMs)
-            if (project.fades && preview.playing && dim > 0f) {
+            // The playhead moves many times a second. Deriving what is on screen from it means this
+            // is only laid out again when that actually changes.
+            val dim by remember(project) {
+                derivedStateOf {
+                    if (project.fades && preview.playing) 1f - project.brightnessAt(preview.positionMs) else 0f
+                }
+            }
+            if (dim > 0f) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
             }
-            val look = project.lookAt(preview.positionMs)
+            val look by remember(project) { derivedStateOf { project.lookAt(preview.positionMs) } }
             if (look.cover > 0f) {
                 val cover = if (look.white) Color.White else Color.Black
                 Box(Modifier.fillMaxSize().background(cover.copy(alpha = look.cover)))
@@ -323,9 +349,10 @@ fun PreviewPane(
             val guideColor = Color(0xFFFFD60A)
             if (guides.first) Box(Modifier.align(Alignment.Center).width(1.dp).fillMaxHeight().background(guideColor))
             if (guides.second) Box(Modifier.align(Alignment.Center).height(1.dp).fillMaxWidth().background(guideColor))
-            project.pips
-                .find { preview.positionMs >= it.startMs && preview.positionMs < it.endMs }
-                ?.let { item ->
+            val pipNow by remember(project) {
+                derivedStateOf { project.pips.find { preview.positionMs >= it.startMs && preview.positionMs < it.endMs } }
+            }
+            pipNow?.let { item ->
                     key(item.id) {
                         Movable(
                             item.id, item.x, item.y, width, height,
@@ -342,9 +369,10 @@ fun PreviewPane(
                         }
                     }
                 }
-            project.stickers
-                .filter { preview.positionMs >= it.startMs && preview.positionMs <= it.endMs }
-                .forEach { item ->
+            val stickersNow by remember(project) {
+                derivedStateOf { project.stickers.filter { preview.positionMs >= it.startMs && preview.positionMs <= it.endMs } }
+            }
+            stickersNow.forEach { item ->
                     key(item.id) {
                         val context = LocalContext.current
                         val px = (item.size * minOf(width, height)).toInt()
@@ -364,8 +392,10 @@ fun PreviewPane(
                         }
                     }
                 }
-            project.captions.at(preview.positionMs)?.let { caption ->
-                val active = caption.wordAt(preview.positionMs)
+            val captionNow by remember(project) {
+                derivedStateOf { project.captions.at(preview.positionMs)?.let { it to it.wordAt(preview.positionMs) } }
+            }
+            captionNow?.let { (caption, active) ->
                 val size = project.captionSize * minOf(width, height)
                 val image = remember(caption, active, size, width, project.captionColor) {
                     captionBitmap(caption, active, size, width * 9 / 10, project.captionColor).asImageBitmap()
@@ -383,15 +413,20 @@ fun PreviewPane(
                     ),
                 )
             }
-            project.texts
-                .filter { preview.positionMs >= it.startMs && preview.positionMs <= it.endMs }
-                .forEach { item ->
-                    key(item.id) {
-                        // Shown at rest while paused, so a new text is not invisible while editing.
-                        val pose = if (preview.playing) item.poseAt(preview.positionMs) else Pose()
-                        TextSticker(item, pose, width, height, onMoveText, { x, y -> guides = x to y }) { onTapText(item) }
-                    }
+            val textsNow by remember(project) {
+                derivedStateOf {
+                    val ms = preview.positionMs
+                    val playing = preview.playing
+                    // Shown at rest while paused, so a new text is not invisible while editing.
+                    project.texts.filter { ms >= it.startMs && ms <= it.endMs }
+                        .map { it to if (playing) it.poseAt(ms) else Pose() }
                 }
+            }
+            textsNow.forEach { (item, pose) ->
+                key(item.id) {
+                    TextSticker(item, pose, width, height, onMoveText, { x, y -> guides = x to y }) { onTapText(item) }
+                }
+            }
         }
     }
 }
@@ -444,8 +479,13 @@ private fun Movable(
     onTap: () -> Unit,
     content: @Composable (Modifier) -> Unit,
 ) {
-    var x by remember(startX) { mutableFloatStateOf(startX) }
-    var y by remember(startY) { mutableFloatStateOf(startY) }
+    // One state for the life of the item, because the drag handler below holds on to it.
+    var x by remember { mutableFloatStateOf(startX) }
+    var y by remember { mutableFloatStateOf(startY) }
+    LaunchedEffect(startX, startY) {
+        x = startX
+        y = startY
+    }
     val currentMoved by rememberUpdatedState(onMoved)
     val currentTap by rememberUpdatedState(onTap)
     val currentSnap by rememberUpdatedState(onSnap)

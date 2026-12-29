@@ -7,6 +7,8 @@ import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 
 /** What the drafts list shows. */
 data class DraftInfo(val id: Long, val modified: Long, val project: Project)
@@ -25,17 +27,24 @@ class Drafts(private val context: Context) {
     private fun ids(): List<Long> =
         folder.listFiles()?.mapNotNull { it.name.removeSuffix(".json").toLongOrNull() }.orEmpty()
 
-    /** Newest first. */
-    fun list(): List<DraftInfo> = ids()
-        .mapNotNull { id -> load(id)?.let { DraftInfo(id, File(folder, "$id.json").lastModified(), it) } }
-        .sortedByDescending { it.modified }
+    /** Every read and write goes through one thread, so they happen in the order they were asked for. */
+    private fun <T> now(work: () -> T): T = disk.submit(Callable(work)).get()
 
-    fun delete(id: Long) = fileFor(id).delete()
+    /** Newest first. Reads every draft, so the result arrives later, on the main thread. */
+    fun list(onDone: (List<DraftInfo>) -> Unit) = disk.execute {
+        val found = ids()
+            .mapNotNull { id -> read(id)?.let { DraftInfo(id, File(folder, "$id.json").lastModified(), it) } }
+            .sortedByDescending { it.modified }
+        context.mainExecutor.execute { onDone(found) }
+    }
 
-    /** Voice takes, steadied videos and freeze frames used by any draft, or null if one could not be read and so nothing is safe to remove. */
-    fun usedFiles(): Set<String>? {
-        val all = ids().map { load(it) ?: return null }
-        return all.flatMap { p -> p.voices.map { it.path } + p.clips.mapNotNull { it.uri.path } }.toSet()
+    fun delete(id: Long) = disk.execute { fileFor(id).delete() }
+
+    /** Removes those of [files] that no draft uses, unless a draft cannot be read. */
+    fun sweep(files: List<File>) = disk.execute {
+        val used = ids().map { read(it) ?: return@execute }
+            .flatMap { p -> p.voices.map { it.path } + p.clips.mapNotNull { it.uri.path } }.toSet()
+        files.filterNot { it.absolutePath in used }.forEach { it.delete() }
     }
 
     /** Without this, access to a picked file is lost when the app process dies. */
@@ -45,7 +54,9 @@ class Drafts(private val context: Context) {
         }
     }
 
-    fun save(id: Long, p: Project) {
+    fun save(id: Long, p: Project) = disk.execute { write(id, p) }
+
+    private fun write(id: Long, p: Project) {
         val file = fileFor(id)
         val json = JSONObject()
             .put("filter", p.filter.name)
@@ -106,7 +117,9 @@ class Drafts(private val context: Context) {
     }
 
     /** Returns null if there is no usable draft. Media that has since been deleted is dropped. */
-    fun load(id: Long): Project? = runCatching {
+    fun load(id: Long): Project? = now { read(id) }
+
+    private fun read(id: Long): Project? = runCatching {
         val json = JSONObject(String(fileFor(id).readFully()))
         Project(
             clips = json.getJSONArray("clips").objects().map {
@@ -182,4 +195,8 @@ class Drafts(private val context: Context) {
     }.isSuccess
 
     private fun JSONArray.objects() = (0 until length()).map(::getJSONObject)
+
+    private companion object {
+        val disk = Executors.newSingleThreadExecutor()
+    }
 }

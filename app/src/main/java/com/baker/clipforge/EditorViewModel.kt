@@ -72,13 +72,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
-        // Files left over from deleted drafts and undone edits.
-        drafts.usedFiles()?.let { used ->
-            val kept = listOf(recorder.folder, stabilizer.folder, freezer.folder, reframer.folder).flatMap { it.listFiles()?.toList().orEmpty() }
-            kept.filterNot { it.absolutePath in used }.forEach { it.delete() }
-        }
-        draftList = drafts.list()
+        // Files left over from deleted drafts and undone edits. Listed now, so that nothing made
+        // from here on can be caught up in the clean-out.
+        drafts.sweep(
+            listOf(recorder.folder, stabilizer.folder, freezer.folder, reframer.folder)
+                .flatMap { it.listFiles()?.toList().orEmpty() }
+        )
+        refreshDrafts()
     }
+
+    private fun refreshDrafts() = drafts.list { draftList = it }
 
     fun openDraft(id: Long) {
         val saved = drafts.load(id) ?: run {
@@ -100,12 +103,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val id = draftId ?: return
         if (project.clips.isEmpty()) drafts.delete(id)
         draftId = null
-        draftList = drafts.list()
+        refreshDrafts()
     }
 
     fun deleteDraft(id: Long) {
         drafts.delete(id)
-        draftList = drafts.list()
+        refreshDrafts()
     }
 
     private fun reset(to: Project) {
@@ -241,12 +244,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addClips(uris: List<Uri>) = viewModelScope.launch {
+        val draft = draftId
         importing = true
         uris.forEach(drafts::keepAccess)
         val found = withContext(Dispatchers.IO) { uris.mapNotNull { u -> durationOf(u)?.let { u to it } } }
         if (found.size < uris.size) message = "Some files could not be read"
         val clips = found.map { (uri, ms) -> Clip(newId(), uri, ms) }
-        edit { it.copy(clips = it.clips + clips) }
+        if (draftId == draft) edit { it.copy(clips = it.clips + clips) }
         importing = false
     }
 
@@ -310,7 +314,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             val inside = atMs < offset + it.outputMs
             if (!inside) offset += it.outputMs
             inside
-        } ?: project.clips.lastOrNull() ?: return
+        } ?: project.clips.lastOrNull()?.also { offset -= it.outputMs } ?: return
         val cut = (clip.startMs + ((atMs - offset) * clip.speed).toLong()).coerceIn(clip.startMs, clip.endMs)
         val draft = draftId
         freezing = true

@@ -80,10 +80,12 @@ fun loadBitmap(context: Context, uri: Uri, width: Int): Bitmap? = runCatching {
 class Exporter(private val context: Context) {
     private var transformer: Transformer? = null
     private var output: File? = null
+    private var run = 0
 
     fun start(project: Project, onDone: (Uri) -> Unit, onFailed: (String) -> Unit) {
         val file = File(context.cacheDir, "export_${System.currentTimeMillis()}.mp4")
         output = file
+        val mine = ++run
         val t = Transformer.Builder(context)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
@@ -104,7 +106,8 @@ class Exporter(private val context: Context) {
                         val result = runCatching { saveToGallery(file) }
                         file.delete()
                         context.mainExecutor.execute {
-                            result.fold(onDone) { onFailed(it.message ?: "Could not save video") }
+                            if (mine != run) result.onSuccess { context.contentResolver.delete(it, null, null) }
+                            else result.fold(onDone) { onFailed(it.message ?: "Could not save video") }
                         }
                     }
                 }
@@ -137,6 +140,7 @@ class Exporter(private val context: Context) {
     }
 
     fun cancel() {
+        run++
         transformer?.cancel()
         transformer = null
         output?.delete()
