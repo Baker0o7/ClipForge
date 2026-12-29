@@ -1,11 +1,11 @@
 package com.baker.clipforge
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
-import android.view.InputDevice
-import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -34,37 +34,31 @@ class SmokeTest {
 
     private val device = UiDevice.getInstance(instrumentation)
 
-    /** A drag that rests before lifting, so the toolbar moves a set distance and never flings past a tool. */
-    private fun scroll(fromX: Int, toX: Int, y: Int) {
-        val start = SystemClock.uptimeMillis()
-        fun send(action: Int, x: Float) {
-            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, x, y.toFloat(), 0)
-            event.source = InputDevice.SOURCE_TOUCHSCREEN
-            instrumentation.uiAutomation.injectInputEvent(event, true)
-            event.recycle()
+    /** Moves the toolbar along by asking it to scroll, which cannot overshoot the way a swipe can. */
+    private fun scroll(forward: Boolean) {
+        val toolbarTop = device.displayHeight * 85 / 100
+        fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            node ?: return null
+            val bounds = Rect().also(node::getBoundsInScreen)
+            if (node.isScrollable && bounds.top >= toolbarTop) return node
+            for (i in 0 until node.childCount) find(node.getChild(i))?.let { return it }
+            return null
         }
-        send(MotionEvent.ACTION_DOWN, fromX.toFloat())
-        for (i in 1..20) {
-            SystemClock.sleep(10)
-            send(MotionEvent.ACTION_MOVE, fromX + (toX - fromX) * i / 20f)
-        }
-        repeat(5) {
-            SystemClock.sleep(60)
-            send(MotionEvent.ACTION_MOVE, toX.toFloat())
-        }
-        send(MotionEvent.ACTION_UP, toX.toFloat())
+        val bar = find(instrumentation.uiAutomation.rootInActiveWindow)
+        val moved = bar?.performAction(
+            if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        )
+        Log.i("SmokeTest", "scroll forward=$forward bar=${bar != null} moved=$moved")
+        SystemClock.sleep(600)
     }
 
     /** Opens something by its label and takes a picture, then backs out. */
     private fun visit(label: String, name: String) {
         var target = device.wait(Until.findObject(By.text(label)), 3000)
         // Tools further along the toolbar are off screen: swipe one way, then back.
-        val y = device.displayHeight * 905 / 1000
-        val right = device.displayWidth * 7 / 10
-        val left = device.displayWidth * 4 / 10
         var swipes = 0
-        while (target == null && swipes < 36) {
-            if (swipes < 12) scroll(right, left, y) else scroll(left, right, y)
+        while (target == null && swipes < 16) {
+            scroll(forward = swipes < 6)
             swipes++
             target = device.wait(Until.findObject(By.text(label)), 1000)
         }
