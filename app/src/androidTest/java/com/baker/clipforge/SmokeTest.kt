@@ -3,6 +3,7 @@ package com.baker.clipforge
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
@@ -50,6 +51,12 @@ class SmokeTest {
         )
         Log.i("SmokeTest", "scroll forward=$forward bar=${bar != null} moved=$moved")
         SystemClock.sleep(600)
+        // UiAutomator can otherwise keep answering from how the toolbar looked before it moved.
+        if (Build.VERSION.SDK_INT >= 34) instrumentation.uiAutomation.clearCache()
+        val top = device.displayHeight * 85 / 100
+        val seen = device.findObjects(By.pkg(app.packageName))
+            .mapNotNull { o -> runCatching { o.text?.takeIf { o.visibleBounds.top >= top } }.getOrNull() }
+        Log.i("SmokeTest", "toolbar shows $seen")
     }
 
     /** Opens something by its label and takes a picture, then backs out. */
