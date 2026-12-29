@@ -125,7 +125,10 @@ class Exporter(private val context: Context) {
                             if (mine != run) result.onSuccess { context.contentResolver.delete(it, null, null) }
                             else result.fold({
                                 val codec = if (exportResult.videoMimeType == MimeTypes.VIDEO_H265) "H.265" else "H.264"
-                                onDone(it, "${exportResult.width}×${exportResult.height} $codec")
+                                // Portrait video is stored on its side with a turn flag, so give the size as it plays.
+                                val (short, long) = listOf(exportResult.width, exportResult.height).sorted()
+                                val size = if (project.outWidth < project.outHeight) "$short×$long" else "$long×$short"
+                                onDone(it, "$size $codec")
                             }) { onFailed(it.message ?: "Could not save video") }
                         }
                     }
@@ -168,7 +171,10 @@ class Exporter(private val context: Context) {
     private fun compose(p: Project): Composition {
         val videoItems = p.clips.map { clip ->
             val audio = mutableListOf<AudioProcessor>()
-            val video = clip.transform().toMutableList()
+            val video = mutableListOf<Effect>()
+            // Dropped on each clip in the source's own time, so a sped-up clip keeps more of its frames.
+            if (p.export.fps > 0) video += FrameDropEffect.createDefaultFrameDropEffect(p.export.fps / clip.speed)
+            video += clip.transform()
             video += Presentation.createForWidthAndHeight(
                 p.outWidth, p.outHeight, clip.layout
             )
@@ -212,7 +218,6 @@ class Exporter(private val context: Context) {
         val builder = Composition.Builder(tracks)
             .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
         val frameEffects = mutableListOf<Effect>()
-        if (p.export.fps > 0) frameEffects += FrameDropEffect.createDefaultFrameDropEffect(p.export.fps.toFloat())
         if (p.clips.any { it.transition == Transition.BLUR || it.transition == Transition.WHIP }) {
             frameEffects += TransitionBlur { p.lookAt(it / 1000) }
         }
