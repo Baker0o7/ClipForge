@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -32,16 +34,37 @@ class SmokeTest {
 
     private val device = UiDevice.getInstance(instrumentation)
 
+    /** A drag that rests before lifting, so the toolbar moves a set distance and never flings past a tool. */
+    private fun scroll(fromX: Int, toX: Int, y: Int) {
+        val start = SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float) {
+            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, x, y.toFloat(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            instrumentation.uiAutomation.injectInputEvent(event, true)
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, fromX.toFloat())
+        for (i in 1..20) {
+            SystemClock.sleep(10)
+            send(MotionEvent.ACTION_MOVE, fromX + (toX - fromX) * i / 20f)
+        }
+        repeat(5) {
+            SystemClock.sleep(60)
+            send(MotionEvent.ACTION_MOVE, toX.toFloat())
+        }
+        send(MotionEvent.ACTION_UP, toX.toFloat())
+    }
+
     /** Opens something by its label and takes a picture, then backs out. */
     private fun visit(label: String, name: String) {
         var target = device.wait(Until.findObject(By.text(label)), 3000)
         // Tools further along the toolbar are off screen: swipe one way, then back.
         val y = device.displayHeight * 905 / 1000
-        val right = device.displayWidth * 6 / 10
+        val right = device.displayWidth * 7 / 10
         val left = device.displayWidth * 4 / 10
         var swipes = 0
         while (target == null && swipes < 36) {
-            if (swipes < 12) device.swipe(right, y, left, y, 120) else device.swipe(left, y, right, y, 120)
+            if (swipes < 12) scroll(right, left, y) else scroll(left, right, y)
             swipes++
             target = device.wait(Until.findObject(By.text(label)), 1000)
         }
