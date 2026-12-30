@@ -18,6 +18,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.provider.OpenableColumns
@@ -534,6 +536,141 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Throwable) {
                 Log.e("ClipForge", "Reframe failed", e)
                 message = "Could not reframe: ${e.message}"
+            } finally {
+                working = null
+            }
+        }
+    }
+
+    /** Cuts, shapes and finishes the whole video in one go, as a single step to undo. */
+    fun autoEdit(options: AutoOptions) {
+        if (working != null || project.clips.isEmpty()) return
+        val draft = draftId
+        val from = project
+        working = "Looking at your video" to 0
+        thinking = viewModelScope.launch {
+            try {
+                val app = getApplication<Application>()
+                val notes = mutableListOf<String>()
+                var next = from
+                when (options.style) {
+                    EditStyle.TALKING -> {
+                        var removedMs = 0L
+                        val pieces = from.clips.flatMapIndexed { i, clip ->
+                            working = "Finding pauses" to i * 100 / from.clips.size
+                            val stretches = if (from.originalMuted) null else withContext(Dispatchers.Default) {
+                                decodeMono(app, clip.uri, clip.startMs, clip.endMs)?.let { spokenStretches(it, 550) }
+                            }
+                            val cut = if (stretches == null) listOf(clip) else cutPauses(clip, stretches, ::newId)
+                            removedMs += clip.outputMs - cut.sumOf { it.outputMs }
+                            cut
+                        }
+                        if (removedMs > 0) notes += "%.1f s of pauses cut".format(removedMs / 1000f)
+                        next = next.copy(clips = withPunchIns(pieces))
+                    }
+                    EditStyle.HIGHLIGHTS -> {
+                        var frames = 0
+                        val total = from.clips.sumOf { minOf(60L, (it.endMs - it.startMs) / 500 + 1) }.coerceAtLeast(1)
+                        val scores = withContext(Dispatchers.IO) {
+                            from.clips.map { clip ->
+                                scoreClip(app, clip) {
+                                    ensureActive()
+                                    working = "Picking the best moments" to (frames++ * 100 / total).toInt().coerceAtMost(99)
+                                }
+                            }
+                        }
+                        // The song is listened to if that has not been done yet.
+                        val song = from.music
+                        if (song != null && from.beats.isEmpty()) {
+                            working = "Listening for the beat" to 0
+                            withContext(Dispatchers.Default) {
+                                decodeMono(app, song, 0, 600_000)?.let { findBeats(it) to it.size * 1000L / SAMPLE_RATE }
+                            }?.let { (beats, ms) -> next = next.copy(beats = beats, songMs = ms) }
+                        }
+                        val beatMs = tempo(next.beats).takeIf { it > 0 }?.let { 60_000L / it }
+                        val perShot = beatMs?.let { (2500f / it).roundToInt().coerceIn(2, 8) }
+                        val shotMs = if (beatMs != null && perShot != null) beatMs * perShot else 2500L
+                        var shots = highlights(from.clips, scores, options.lengthMs, shotMs, ::newId)
+                        if (perShot != null && song != null) {
+                            shots = syncToBeats(next.copy(clips = shots), perShot)
+                            next = next.copy(originalMuted = true)
+                            notes += "cut to the beat"
+                        }
+                        next = next.copy(clips = withTransitions(shots))
+                        notes += "${shots.size} shots"
+                    }
+                    EditStyle.CINEMATIC -> {
+                        next = next.copy(clips = from.clips.mapIndexed { i, clip ->
+                            // Shakes off the reach for the record button at either end.
+                            val trim = if (clip.endMs - clip.startMs > 2500) 300L else 0L
+                            clip.copy(
+                                startMs = clip.startMs + trim, endMs = clip.endMs - trim,
+                                transition = if (i == 0) Transition.NONE else Transition.CROSSFADE,
+                            )
+                        })
+                    }
+                }
+
+                working = "Grading the colour" to 0
+                val curves = withContext(Dispatchers.IO) { autoCurves(app, next.clips) }
+                val preset = when (options.style) {
+                    EditStyle.TALKING -> GradePreset.NONE
+                    EditStyle.HIGHLIGHTS -> GradePreset.TEAL_ORANGE
+                    EditStyle.CINEMATIC -> GradePreset.FILM
+                }
+                next = next.copy(
+                    grade = next.grade.copy(preset = preset, curves = curves ?: next.grade.curves, strength = 0.8f),
+                    enhance = true,
+                )
+
+                if (options.vertical) {
+                    val ratio = Ratio.TALL
+                    var reframed = false
+                    val clips = next.clips.mapIndexed { i, clip ->
+                        if (clip.turns != 0) return@mapIndexed clip
+                        val done = reframer.run(clip, ratio.width.toFloat() / ratio.height) {
+                            working = "Making it vertical" to (i * 100 + it) / next.clips.size
+                        } ?: return@mapIndexed clip
+                        val uri = Uri.fromFile(done.file)
+                        val ms = withContext(Dispatchers.IO) { durationOf(uri) } ?: error("The reframed video could not be read")
+                        reframed = true
+                        clip.copy(uri = uri, sourceMs = ms, startMs = 0, endMs = ms, fill = true, original = null)
+                    }
+                    next = next.copy(clips = clips, ratio = ratio, export = next.export.copy(width = 0, height = 0))
+                    if (reframed) notes += "made vertical"
+                }
+
+                if (options.captions) {
+                    // The edit is still worth having if the captions cannot be made.
+                    try {
+                        val words = transcriber.words(next, SpeechModel.FAST, SpeechLanguage.entries.first()) { stage, percent ->
+                            working = stage to percent
+                        }
+                        if (words.isNotEmpty()) {
+                            next = next.copy(captions = toCaptions(words, ::newId))
+                            notes += "captions added"
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Log.e("ClipForge", "Captions failed during auto edit", e)
+                        notes += "no captions: ${e.message}"
+                    }
+                }
+
+                if (draftId != draft) return@launch
+                if (project != from) {
+                    message = "The video changed while it was being edited, so nothing was applied"
+                    return@launch
+                }
+                selectedId = null
+                edit { next }
+                message = "Edited" + (if (notes.isEmpty()) "" else ": " + notes.joinToString()) + ". Undo to compare."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e("ClipForge", "Auto edit failed", e)
+                message = "Could not finish the edit: ${e.message}"
             } finally {
                 working = null
             }

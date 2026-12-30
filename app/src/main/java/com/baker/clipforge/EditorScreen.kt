@@ -101,6 +101,7 @@ fun EditorScreen(vm: EditorViewModel) {
     var panel by remember { mutableStateOf(Panel.NONE) }
     var captioning by remember { mutableStateOf(false) }
     var greenScreening by remember { mutableStateOf(false) }
+    var autoEditing by remember { mutableStateOf(false) }
     // Set when the export is left to run while editing carries on.
     var exportHidden by remember { mutableStateOf(false) }
     var showingQueue by remember { mutableStateOf(false) }
@@ -400,6 +401,11 @@ fun EditorScreen(vm: EditorViewModel) {
                     }
                 }
                 Panel.AI -> Column(Modifier.height(230.dp).verticalScroll(rememberScrollState())) {
+                    AiRow("Auto edit", "A finished cut in one tap: talking, highlights or cinematic") {
+                        panel = Panel.NONE
+                        preview.video.pause()
+                        autoEditing = true
+                    }
                     AiRow("Auto captions", "Turns speech into subtitles") {
                         panel = Panel.NONE
                         preview.video.pause()
@@ -554,6 +560,9 @@ fun EditorScreen(vm: EditorViewModel) {
     if (showingQueue) ModalBottomSheet({ showingQueue = false }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) { QueueList(vm) }
     }
+    if (autoEditing) AutoEditSheet(
+        vm, { pickMusic.launch(arrayOf("audio/*")) }, { autoEditing = false }, { vm.autoEdit(it) }
+    )
     if (greenScreening && clip != null) GreenScreenSheet(vm, clip) { greenScreening = false }
 
     vm.stabilizing?.let { percent ->

@@ -44,6 +44,8 @@ class AiEditTest {
     fun aiEditing() {
         val pauses = asset("pauses.mp4")
         val person = asset("person.mp4")
+        val speech = asset("speech.mp4")
+        val clicks = asset("clicks.wav")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var vm: EditorViewModel
             fun ui(block: () -> Unit) = scenario.onActivity { block() }
@@ -72,6 +74,74 @@ class AiEditTest {
                 assertTrue("Pieces: $lengths", lengths.all { it in 900..1700 })
                 vm.undo()
                 assertEquals(1, vm.project.clips.size)
+                vm.closeDraft()
+            }
+
+            // Auto edit: talking, with captions.
+            ui { vm.newDraft(listOf(pauses)) }
+            waitUntil("Import", 1) { vm.project.clips.size == 1 }
+            device.wait(Until.findObject(By.text("AI")), 5000)!!.click()
+            SystemClock.sleep(1200)
+            device.wait(Until.findObject(By.text("Auto edit")), 5000)!!.click()
+            assertNotNull("No auto edit sheet", device.wait(Until.findObject(By.text("Highlights")), 8000))
+            shoot("a5-auto-sheet")
+            device.pressBack()
+            SystemClock.sleep(800)
+            ui { vm.autoEdit(AutoOptions(EditStyle.TALKING, captions = false, vertical = false)) }
+            waitUntil("Talking", 5) { vm.working == null }
+            ui {
+                val clips = vm.project.clips
+                Log.i("AiEditTest", "talking: ${clips.map { it.outputMs to it.zoom }} message=${vm.message}")
+                assertEquals(3, clips.size)
+                assertTrue("No punch-in", clips[1].zoom > 1f && clips[0].zoom == 1f)
+                vm.undo()
+                assertEquals(1, vm.project.clips.size)
+                assertTrue(vm.project.grade.isNeutral)
+                vm.closeDraft()
+            }
+            ui { vm.newDraft(listOf(speech)) }
+            waitUntil("Import", 1) { vm.project.clips.size == 1 }
+            ui { vm.autoEdit(AutoOptions(EditStyle.TALKING, captions = true, vertical = false)) }
+            waitUntil("Talking with captions", 15) { vm.working == null }
+            ui {
+                Log.i("AiEditTest", "captioned: ${vm.project.captions.joinToString(" | ") { it.text }} message=${vm.message}")
+                assertTrue("No captions: ${vm.message}", vm.project.captions.isNotEmpty())
+                vm.closeDraft()
+            }
+
+            // Highlights cut to the beat of a click track, then exported.
+            ui { vm.newDraft(listOf(speech, pauses, person)) }
+            waitUntil("Import", 1) { vm.project.clips.size == 3 }
+            ui { vm.setMusic(clicks); vm.autoEdit(AutoOptions(EditStyle.HIGHLIGHTS, captions = false, vertical = false, lengthMs = 10_000)) }
+            waitUntil("Highlights", 6) { vm.working == null }
+            ui {
+                val p = vm.project
+                Log.i("AiEditTest", "highlights: ${p.clips.map { it.outputMs }} total=${p.durationMs} message=${vm.message}")
+                assertTrue("Too few shots", p.clips.size >= 3)
+                assertTrue("Wrong length ${p.durationMs}", p.durationMs in 6000..14000)
+                assertTrue("No transitions", p.clips.any { it.transition != Transition.NONE })
+                assertTrue("Sound not muted for the music", p.originalMuted)
+                vm.message = null
+                vm.export()
+            }
+            waitUntil("Export", 8) { !vm.exporting }
+            ui {
+                val job = vm.jobs.last()
+                Log.i("AiEditTest", "highlights export: ${job.state} ${job.detail}")
+                assertNotNull("Export failed: ${job.detail}", job.uri)
+                vm.exported = null
+                vm.closeDraft()
+            }
+
+            // Cinematic, with the vertical crop as well.
+            ui { vm.newDraft(listOf(person, speech)) }
+            waitUntil("Import", 1) { vm.project.clips.size == 2 }
+            ui { vm.autoEdit(AutoOptions(EditStyle.CINEMATIC, captions = false, vertical = true)) }
+            waitUntil("Cinematic", 8) { vm.working == null }
+            ui {
+                Log.i("AiEditTest", "cinematic: ${vm.project.clips.map { it.outputMs }} message=${vm.message}")
+                assertEquals(Transition.CROSSFADE, vm.project.clips[1].transition)
+                assertEquals(GradePreset.FILM, vm.project.grade.preset)
                 vm.closeDraft()
             }
 
