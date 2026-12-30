@@ -110,8 +110,21 @@ class AiEditTest {
             assertTrue("Face was removed", !(Color.red(face) > 180 && Color.green(face) < 80 && Color.blue(face) < 80))
 
             shoot("a2-background-done")
-            device.wait(Until.findObject(By.text("Background")), 8000)?.click()
+            ui { vm.selectedId = null }
+            SystemClock.sleep(1000)
+            device.wait(Until.findObject(By.text("AI")), 8000)!!.click()
+            SystemClock.sleep(1200)
+            device.wait(Until.findObject(By.text("Change background")), 5000)!!.click()
+            assertNotNull("No background sheet", device.wait(Until.findObject(By.text("AI cut-out")), 8000))
+            // The portrait has no green screen, so the cut-out is chosen and can blur.
+            val blur = device.wait(Until.findObject(By.text("Blur")), 8000) ?: run {
+                device.swipe(device.displayWidth / 2, device.displayHeight * 85 / 100, device.displayWidth / 2, device.displayHeight / 4, 20)
+                device.wait(Until.findObject(By.text("Blur")), 8000)
+            }
             shoot("a3-background-sheet")
+            assertNotNull("No Blur choice", blur)
+            blur!!.click()
+            shoot("a4-background-blur")
             device.pressBack()
             SystemClock.sleep(800)
             ui { vm.selectedId = null; vm.closeDraft() }
