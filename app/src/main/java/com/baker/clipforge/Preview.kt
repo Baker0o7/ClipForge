@@ -3,6 +3,7 @@
 package com.baker.clipforge
 
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import android.view.LayoutInflater
@@ -227,6 +228,8 @@ fun rememberPreview(project: Project): PreviewState {
 
     DisposableEffect(Unit) {
         val listener = object : Player.Listener {
+            private var restarts = 0
+            private var lastError = 0L
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = state.applyClip()
             // Otherwise the next seek or added clip would start playing by itself.
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -234,6 +237,14 @@ fun rememberPreview(project: Project): PreviewState {
             }
             override fun onPlayerError(error: PlaybackException) {
                 Log.e("ClipForge", "Preview failed", error)
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastError > 30_000) restarts = 0
+                lastError = now
+                // Video processing can time out while the phone is busy; preparing again keeps the place.
+                if (restarts++ < 2) {
+                    state.video.prepare()
+                    return
+                }
                 Toast.makeText(context, "This video cannot be played: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {

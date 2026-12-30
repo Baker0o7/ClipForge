@@ -192,6 +192,15 @@ class ProTest {
             tap("LUT")
             shoot("p7-grade-lut")
             device.pressBack()
+            // Undo takes back the grade but not the chosen export settings.
+            ui {
+                val lutPath = vm.project.grade.lut
+                vm.setExport { it.copy(fps = 30) }
+                vm.undo()
+                assertEquals(30, vm.project.export.fps)
+                vm.redo()
+                assertEquals(lutPath, vm.project.grade.lut)
+            }
             ui {
                 vm.edit { it.copy(export = ExportSettings(shortSide = 1440, fps = 24, hevc = true)) }
                 vm.export()

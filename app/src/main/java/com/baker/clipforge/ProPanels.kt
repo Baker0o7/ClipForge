@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import kotlin.math.hypot
 
@@ -245,18 +246,28 @@ fun GreenScreenSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) {
         }
     }
     LaunchedEffect(frame) { frame?.let { f -> screenColor(f)?.let { key = key.copy(color = it) } } }
-    val result by produceState<Bitmap?>(null, frame, key, backdrop) {
+    val behind by produceState<Bitmap?>(null, frame, backdrop) {
         value = frame?.let { f ->
-            withContext(Dispatchers.Default) {
+            withContext(Dispatchers.IO) {
                 runCatching {
                     val frames = BackdropFrames(context, backdrop, f.width, f.height)
                     try {
-                        keyed(f, key, frames.at(0))
+                        frames.at(0)
                     } finally {
                         frames.release()
                     }
                 }.getOrNull()
             }
+        }
+    }
+    var result by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(frame, behind) {
+        val f = frame ?: return@LaunchedEffect
+        val b = behind ?: return@LaunchedEffect
+        if (b.width != f.width || b.height != f.height) return@LaunchedEffect
+        // Skips the slider positions passed over while the last one was still being drawn.
+        snapshotFlow { key }.conflate().collect { now ->
+            result = withContext(Dispatchers.Default) { keyed(f, now, b) }
         }
     }
     val pickPicture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -334,7 +345,7 @@ private val SIZES = listOf(720 to "720p", 1080 to "1080p", 1440 to "2K", 2160 to
 fun ExportSheet(vm: EditorViewModel, onDismiss: () -> Unit, onExport: () -> Unit) {
     val project = vm.project
     val settings = project.export
-    fun set(change: (ExportSettings) -> ExportSettings) = vm.edit { it.copy(export = change(it.export)) }
+    fun set(change: (ExportSettings) -> ExportSettings) = vm.setExport(change)
     val hevc = remember { canEncodeHevc() }
     var custom by remember { mutableStateOf(settings.custom) }
     var width by remember { mutableStateOf(if (settings.custom) settings.width.toString() else "") }
@@ -365,7 +376,13 @@ fun ExportSheet(vm: EditorViewModel, onDismiss: () -> Unit, onExport: () -> Unit
                 OutlinedTextField(height, { height = it.filter(Char::isDigit).take(4); setCustom() }, Modifier.weight(1f),
                     label = { Text("Height") }, keyboardOptions = numbers, singleLine = true)
             }
-            if (custom) Text("144 to 4096 each. This also changes the shape of the video.", color = Muted, style = MaterialTheme.typography.labelMedium)
+            val unusable = custom && (width.toIntOrNull() !in 144..4096 || height.toIntOrNull() !in 144..4096)
+            if (custom) Text(
+                if (unusable) "Enter both, from 144 to 4096. Until then the size above is used."
+                else "This also changes the shape of the video.",
+                color = if (unusable) MaterialTheme.colorScheme.error else Muted,
+                style = MaterialTheme.typography.labelMedium,
+            )
             Text("Frames per second", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
             Choices(listOf(0, 24, 30, 60), { if (it == 0) "Same as video" else "$it" }, settings.fps) { f -> set { it.copy(fps = f) } }
             if (settings.fps > 0) Text(

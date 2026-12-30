@@ -3,6 +3,7 @@ package com.baker.clipforge
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.text.format.DateUtils
+import android.util.LruCache
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -107,11 +108,17 @@ fun HomeScreen(vm: EditorViewModel) {
     }
 }
 
+private val covers = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+}
+
 @Composable
 private fun DraftCard(draft: DraftInfo, onOpen: () -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
     val first = draft.project.clips.firstOrNull()
-    val thumb by produceState<Bitmap?>(null, first?.uri, first?.startMs) {
+    val key = first?.let { "${it.uri}|${it.startMs}" }
+    val thumb by produceState(key?.let { covers.get(it) }, key) {
+        if (value != null) return@produceState
         value = first?.let { clip ->
             withContext(Dispatchers.IO) {
                 val r = MediaMetadataRetriever()
@@ -126,7 +133,7 @@ private fun DraftCard(draft: DraftInfo, onOpen: () -> Unit, onDelete: () -> Unit
                     r.release()
                 }
             }
-        }
+        }?.also { if (key != null) covers.put(key, it) }
     }
     Column(Modifier.clip(RoundedCornerShape(20.dp)).background(Sheet).clickable(onClick = onOpen)) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.8f).background(Raised)) {

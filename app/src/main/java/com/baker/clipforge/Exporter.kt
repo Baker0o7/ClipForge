@@ -146,12 +146,18 @@ class Exporter(private val context: Context) {
             })
             .build()
         transformer = t
-        runCatching { t.start(compose(project), file.absolutePath) }
-            .onFailure {
-                Log.e("ClipForge", "Export could not start", it)
-                transformer = null
-                onFailed(it.message ?: "Export failed to start")
+        // Reading pictures and frames takes a while, so it is done away from the screen's thread.
+        thread {
+            val composition = runCatching { compose(project) }
+            context.mainExecutor.execute {
+                if (mine != run) return@execute
+                composition.mapCatching { t.start(it, file.absolutePath) }.onFailure {
+                    Log.e("ClipForge", "Export could not start", it)
+                    transformer = null
+                    onFailed(it.message ?: "Export failed to start")
+                }
             }
+        }
     }
 
     fun progress(): Int {

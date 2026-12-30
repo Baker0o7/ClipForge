@@ -92,6 +92,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
+        // Half-written videos left behind if the app was closed during an export.
+        app.cacheDir.listFiles { f -> f.name.startsWith("export_") }?.forEach { it.delete() }
         // Files left over from deleted drafts and undone edits. Listed now, so that nothing made
         // from here on can be caught up in the clean-out.
         drafts.sweep(
@@ -182,6 +184,17 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         persist()
     }
 
+    /** How to export is not part of the edit, so undo and redo leave it as it was chosen. */
+    fun setExport(change: (ExportSettings) -> ExportSettings) {
+        fun apply(p: Project) = p.copy(export = change(p.export))
+        val next = apply(project)
+        if (next == project) return
+        for (i in history.indices) history[i] = apply(history[i])
+        for (i in future.indices) future[i] = apply(future[i])
+        project = next
+        persist()
+    }
+
     fun undo() {
         val previous = history.removeLastOrNull() ?: return
         future.addLast(project)
@@ -204,16 +217,20 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun newId() = nextId++
 
     /** Takes the sound of a video as the music, after checking it has any. */
-    fun setSoundFromVideo(uri: Uri) {
-        val r = MediaMetadataRetriever()
-        val hasSound = try {
-            r.setDataSource(getApplication<Application>(), uri)
-            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != null
-        } catch (e: Exception) {
-            false
-        } finally {
-            r.release()
+    fun setSoundFromVideo(uri: Uri) = viewModelScope.launch {
+        val draft = draftId
+        val hasSound = withContext(Dispatchers.IO) {
+            val r = MediaMetadataRetriever()
+            try {
+                r.setDataSource(getApplication<Application>(), uri)
+                r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != null
+            } catch (e: Exception) {
+                false
+            } finally {
+                r.release()
+            }
         }
+        if (draftId != draft) return@launch
         if (hasSound) setMusic(uri) else message = "That video has no sound"
     }
 
@@ -628,6 +645,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Copies a .cube file into the app and turns it on. */
     fun importLut(uri: Uri) {
+        val draft = draftId
         viewModelScope.launch {
             try {
                 val (file, name) = withContext(Dispatchers.IO) {
@@ -648,6 +666,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         ?: uri.lastPathSegment ?: "LUT"
                     file to name
                 }
+                if (draftId != draft) return@launch
                 edit { it.copy(grade = it.grade.copy(lut = file.absolutePath, lutName = name, strength = 1f)) }
             } catch (e: CancellationException) {
                 throw e

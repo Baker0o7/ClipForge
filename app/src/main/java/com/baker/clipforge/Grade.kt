@@ -160,15 +160,18 @@ fun Grade.map(rgb: FloatArray, cube: Cube?) {
 
 private const val TABLE = 32
 private val built = LruCache<Grade, SingleColorLut>(8)
+private val cubes = LruCache<String, Cube>(2)
+
+private fun cubeAt(path: String): Cube? = cubes.get(path)
+    ?: runCatching { File(path).useLines { parseCube(it) } }
+        .onFailure { Log.w("ClipForge", "Could not read the LUT", it) }.getOrNull()
+        ?.also { cubes.put(path, it) }
 
 /** The grade as one GPU look-up table, shared by preview and export. Null when it changes nothing. */
 fun Grade.effect(): Effect? {
     if (isNeutral) return null
     built.get(this)?.let { return it }
-    val cube = lut?.let { path ->
-        runCatching { File(path).useLines { parseCube(it) } }
-            .onFailure { Log.w("ClipForge", "Could not read the LUT", it) }.getOrNull()
-    }
+    val cube = lut?.let(::cubeAt)
     val rgb = FloatArray(3)
     val table = Array(TABLE) { r ->
         Array(TABLE) { g ->
