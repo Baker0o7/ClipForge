@@ -96,8 +96,10 @@ fun screenColor(frame: Bitmap): Int? {
             val cr = Color.red(c)
             val cg = Color.green(c)
             val cb = Color.blue(c)
-            // Only clearly green or blue points count.
-            if ((cg > cr + 30 && cg > cb + 15) || (cb > cr + 30 && cb > cg + 15)) {
+            // Only vivid green or blue counts: a screen, not a painted wall or a pale sky.
+            fun vivid(main: Int, one: Int, two: Int) =
+                main > 90 && main - maxOf(one, two) > 50 && minOf(one, two) < main * 0.55f
+            if (vivid(cg, cr, cb) || vivid(cb, cr, cg)) {
                 r += cr
                 g += cg
                 b += cb
@@ -105,7 +107,8 @@ fun screenColor(frame: Bitmap): Int? {
             }
         }
     }
-    return if (n < 20) null else Color.rgb((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
+    // It has to fill a good part of the edges.
+    return if (n < 60) null else Color.rgb((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
 }
 
 /** A backdrop cut to cover a [width] by [height] picture. For video, the frame at [atUs]. */
