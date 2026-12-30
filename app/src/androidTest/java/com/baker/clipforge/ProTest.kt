@@ -113,7 +113,7 @@ class ProTest {
             waitUntil("Import", 1) { vm.project.clips.isNotEmpty() }
             var id = 0L
             ui { id = vm.project.clips.first().id; vm.selectedId = id }
-            tap("Green screen")
+            tap("Background")
             shoot("p1-green-sheet")
             device.pressBack()
             SystemClock.sleep(800)

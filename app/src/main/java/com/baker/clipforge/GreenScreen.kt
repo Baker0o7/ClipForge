@@ -44,6 +44,8 @@ sealed interface Backdrop {
     data class Plain(val color: Int) : Backdrop
     data class Picture(val uri: Uri) : Backdrop
     data class Video(val uri: Uri) : Backdrop
+    /** The video's own background, out of focus. Only for the person cut-out. */
+    data object Blurred : Backdrop
 }
 
 /** Colour without brightness, so that shadows on the screen still count as the screen. */
@@ -128,6 +130,7 @@ class BackdropFrames(private val context: Context, private val backdrop: Backdro
         val old = frame
         if (old != null && backdrop !is Backdrop.Video) return old
         val fresh = when (backdrop) {
+            is Backdrop.Blurred -> error("A blurred background is made from the video itself")
             is Backdrop.Plain -> Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 .apply { eraseColor(backdrop.color) }
             is Backdrop.Picture -> {
@@ -277,7 +280,7 @@ class Keyer(private val context: Context) {
     val folder: File get() = File(context.filesDir, "keyed").apply { mkdirs() }
 
     /** Call from the main thread. [onProgress] gets 0..100. */
-    suspend fun run(source: Clip, key: ChromaKey, backdrop: Backdrop, onProgress: (Int) -> Unit): File {
+    suspend fun run(source: Clip, key: ChromaKey?, backdrop: Backdrop, onProgress: (Int) -> Unit): File {
         val output = File(folder, "keyed_${System.currentTimeMillis()}.mp4")
         var finished = false
         val done = CompletableDeferred<Unit>()
@@ -300,7 +303,10 @@ class Keyer(private val context: Context) {
             .build()
         try {
             val item = EditedMediaItem.Builder(clippedItem(source))
-                .setEffects(Effects(emptyList(), listOf<Effect>(KeyEffect(context, key, backdrop))))
+                // Without a colour to key out, the person is found instead.
+                .setEffects(
+                    Effects(emptyList(), listOf<Effect>(if (key != null) KeyEffect(context, key, backdrop) else PersonEffect(context, backdrop)))
+                )
                 .build()
             val composition = Composition.Builder(listOf(EditedMediaItemSequence.Builder(item).build()))
                 .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)

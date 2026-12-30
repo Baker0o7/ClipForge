@@ -596,7 +596,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         else edit { it.copy(clips = synced) }
     }
 
-    fun greenScreen(clipId: Long, key: ChromaKey, backdrop: Backdrop) {
+    fun greenScreen(clipId: Long, key: ChromaKey?, backdrop: Backdrop) {
         val clip = project.clips.find { it.id == clipId } ?: return
         if (working != null) return
         val draft = draftId
@@ -626,6 +626,76 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Throwable) {
                 Log.e("ClipForge", "Green screen failed", e)
                 message = "Could not replace the background: ${e.message}"
+            } finally {
+                working = null
+            }
+        }
+    }
+
+    /** Splits every clip around its pauses and drops them. */
+    fun removePauses(minPauseMs: Long) {
+        if (working != null) return
+        if (project.originalMuted) {
+            message = "Turn the original sound back on first"
+            return
+        }
+        val draft = draftId
+        val from = project.clips
+        working = "Finding pauses" to 0
+        thinking = viewModelScope.launch {
+            try {
+                var removedMs = 0L
+                var unclear = 0
+                val clips = from.flatMapIndexed { i, clip ->
+                    working = "Finding pauses" to i * 100 / from.size
+                    val stretches = withContext(Dispatchers.Default) {
+                        decodeMono(getApplication(), clip.uri, clip.startMs, clip.endMs)
+                            ?.let { spokenStretches(it, minPauseMs) }
+                    }
+                    if (stretches == null) unclear++
+                    val pieces = if (stretches == null) listOf(clip) else cutPauses(clip, stretches, ::newId)
+                    removedMs += clip.outputMs - pieces.sumOf { it.outputMs }
+                    pieces
+                }
+                if (draftId != draft || project.clips != from) return@launch
+                if (clips == from) {
+                    message = if (unclear == from.size) "No clear pauses in this sound" else "No pauses that long"
+                } else {
+                    selectedId = null
+                    edit { it.copy(clips = clips) }
+                    message = "Cut ${"%.1f".format(removedMs / 1000f)} s of pauses. Undo to compare."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e("ClipForge", "Cutting pauses failed", e)
+                message = "Could not cut the pauses: ${e.message}"
+            } finally {
+                working = null
+            }
+        }
+    }
+
+    /** Sets the tone curves from what is in the footage. */
+    fun autoColor() {
+        if (working != null) return
+        val draft = draftId
+        val clips = project.clips
+        working = "Looking at the colour" to 0
+        thinking = viewModelScope.launch {
+            try {
+                val curves = withContext(Dispatchers.IO) { autoCurves(getApplication(), clips) }
+                if (draftId != draft) return@launch
+                if (curves == null) message = "No frame could be read"
+                else {
+                    edit { it.copy(grade = it.grade.copy(curves = curves, strength = 1f)) }
+                    message = "Colour adjusted. Fine-tune it in Grade, or undo."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e("ClipForge", "Auto colour failed", e)
+                message = "Could not adjust the colour: ${e.message}"
             } finally {
                 working = null
             }

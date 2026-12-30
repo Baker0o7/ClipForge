@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.ScrollState
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Hd
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -90,7 +91,7 @@ import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, ADJUST, SOUND, RATIO, EFFECTS, TRANSITION, ZOOM, VOICE_FX, GRADE, BEATS }
+private enum class Panel { NONE, TRIM, SPEED, CLIP_VOLUME, FILTER, ADJUST, SOUND, RATIO, EFFECTS, TRANSITION, ZOOM, VOICE_FX, GRADE, BEATS, AI }
 
 @Composable
 fun EditorScreen(vm: EditorViewModel) {
@@ -398,6 +399,40 @@ fun EditorScreen(vm: EditorViewModel) {
                         TextButton({ vm.edit { it.copy(voices = emptyList()) } }) { Text("Remove voiceover") }
                     }
                 }
+                Panel.AI -> Column(Modifier.height(230.dp).verticalScroll(rememberScrollState())) {
+                    AiRow("Auto captions", "Turns speech into subtitles") {
+                        panel = Panel.NONE
+                        preview.video.pause()
+                        captioning = true
+                    }
+                    AiRow("Change background", "Cuts out people, no green screen needed") {
+                        var end = 0L
+                        val under = project.clips.firstOrNull { end += it.outputMs; preview.positionMs < end }
+                        vm.selectedId = (under ?: project.clips.lastOrNull())?.id
+                        panel = Panel.NONE
+                        preview.video.pause()
+                        greenScreening = true
+                    }
+                    Text("Cut pauses", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
+                    ChoiceRow {
+                        listOf("Long ones" to 900L, "Normal" to 550L, "Tight" to 320L).forEach { (name, ms) ->
+                            Pill(name, false) {
+                                panel = Panel.NONE
+                                preview.video.pause()
+                                vm.removePauses(ms)
+                            }
+                        }
+                    }
+                    AiRow("Auto colour", "Balances light and colour in one tap") {
+                        preview.video.pause()
+                        vm.autoColor()
+                    }
+                    AiRow("Smart reframe", "Keeps the subject centred in a new shape") {
+                        panel = Panel.NONE
+                        preview.video.pause()
+                        confirmReframe = true
+                    }
+                }
                 Panel.NONE -> Unit
             }
         }
@@ -412,6 +447,7 @@ fun EditorScreen(vm: EditorViewModel) {
             Row(Modifier.weight(1f).scrollFade(tools).horizontalScroll(tools)) {
                 if (clip == null) {
                     Tool(Icons.Rounded.ContentCut, "Split") { split() }
+                    Tool(Icons.Rounded.AutoFixHigh, "AI", panel == Panel.AI) { toggle(Panel.AI) }
                     Tool(Icons.Rounded.TextFields, "Text") { newText() }
                     Tool(Icons.Rounded.ClosedCaption, "Captions", project.captions.isNotEmpty()) {
                         preview.video.pause()
@@ -458,7 +494,7 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.AutoAwesome, "Effects", panel == Panel.EFFECTS) { toggle(Panel.EFFECTS) }
                     Tool(Icons.Rounded.AcUnit, "Freeze") { preview.video.pause(); vm.freeze(preview.positionMs) }
                     Tool(Icons.Rounded.Face, "Reframe") { preview.video.pause(); vm.reframe(clip.id) }
-                    Tool(Icons.Rounded.Wallpaper, "Green screen", clip.original != null) {
+                    Tool(Icons.Rounded.Wallpaper, "Background", clip.original != null) {
                         preview.video.pause()
                         greenScreening = true
                     }
@@ -657,6 +693,7 @@ private val Panel.title: String
         Panel.SOUND -> "Sound"
         Panel.GRADE -> "Colour grading"
         Panel.BEATS -> "Beat sync"
+        Panel.AI -> "AI tools"
         Panel.NONE -> ""
     }
 
@@ -848,6 +885,17 @@ private fun Clock(preview: PreviewState, durationMs: Long, modifier: Modifier = 
     Row(modifier) {
         Text(time(preview.positionMs), style = MaterialTheme.typography.labelLarge)
         Text(" / ${time(durationMs)}", style = MaterialTheme.typography.labelLarge, color = Muted)
+    }
+}
+
+@Composable
+private fun AiRow(title: String, about: String, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(Raised)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.labelLarge)
+        Text(about, color = Muted, style = MaterialTheme.typography.labelMedium)
     }
 }
 

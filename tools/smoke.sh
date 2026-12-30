@@ -5,7 +5,7 @@ mkdir -p report
 gradle :app:installDebug :app:installDebugAndroidTest --stacktrace || exit 1
 adb logcat -c
 adb shell am instrument -w com.baker.clipforge.test/androidx.test.runner.AndroidJUnitRunner | tee report/result.txt
-adb logcat -d -v brief '*:E' SmokeTest:I AiTest:I ProTest:I ClipForge:I | grep -E -A30 'ClipForge|SmokeTest|AiTest|ProTest|AndroidRuntime|Transformer|ExoPlayer' | head -n 700 > report/errors.txt
+adb logcat -d -v brief '*:E' SmokeTest:I AiTest:I ProTest:I AiEditTest:I ClipForge:I | grep -E -A30 'ClipForge|SmokeTest|AiTest|AiEditTest|ProTest|AndroidRuntime|Transformer|ExoPlayer' | head -n 700 > report/errors.txt
 adb pull /sdcard/Android/data/com.baker.clipforge/files/shots report/ || true
 # One frame from the middle of the exported video, to compare with the preview.
 if [ -f report/shots/export.mp4 ]; then
@@ -32,6 +32,8 @@ frames() { # file, then times
   done
   rm report/shots/$name.mp4
 }
+frames person 1
+frames blurred 1
 frames keyed 1
 frames keyedvideo 1 2.5
 frames transitions 1.7 3.2 4.7 5.95 7.45

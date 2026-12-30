@@ -231,6 +231,8 @@ fun GreenScreenSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var key by remember { mutableStateOf(ChromaKey()) }
     var backdrop by remember { mutableStateOf<Backdrop>(Backdrop.Plain(0xFF101018.toInt())) }
+    // A green screen is assumed if one is visible; otherwise the person is found.
+    var person by remember { mutableStateOf(true) }
     val source = clip.original?.uri ?: clip.uri
     val at = clip.original?.let { it.startMs + clip.startMs } ?: clip.startMs
 
@@ -248,9 +250,32 @@ fun GreenScreenSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) {
             }
         }
     }
-    LaunchedEffect(frame) { frame?.let { f -> screenColor(f)?.let { key = key.copy(color = it) } } }
-    val behind by produceState<Bitmap?>(null, frame, backdrop) {
+    LaunchedEffect(frame) {
+        frame?.let { f ->
+            screenColor(f)?.let {
+                key = key.copy(color = it)
+                person = false
+                if (backdrop == Backdrop.Blurred) backdrop = Backdrop.Plain(0xFF101018.toInt())
+            }
+        }
+    }
+    val mask by produceState<Bitmap?>(null, frame) {
         value = frame?.let { f ->
+            withContext(Dispatchers.Default) {
+                val segmenter = personSegmenter(video = false)
+                try {
+                    segmenter.mask(f)
+                } catch (e: Exception) {
+                    android.util.Log.w("ClipForge", "Person preview failed", e)
+                    null
+                } finally {
+                    segmenter.close()
+                }
+            }
+        }
+    }
+    val behind by produceState<Bitmap?>(null, frame, backdrop) {
+        value = frame?.takeIf { backdrop != Backdrop.Blurred }?.let { f ->
             withContext(Dispatchers.IO) {
                 runCatching {
                     val frames = BackdropFrames(context, backdrop, f.width, f.height)
@@ -264,13 +289,19 @@ fun GreenScreenSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) {
         }
     }
     var result by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(frame, behind) {
+    LaunchedEffect(frame, behind, mask, person, backdrop) {
         val f = frame ?: return@LaunchedEffect
-        val b = behind ?: return@LaunchedEffect
-        if (b.width != f.width || b.height != f.height) return@LaunchedEffect
-        // Skips the slider positions passed over while the last one was still being drawn.
-        snapshotFlow { key }.conflate().collect { now ->
-            result = withContext(Dispatchers.Default) { keyed(f, now, b) }
+        val blurred = backdrop == Backdrop.Blurred
+        val b = if (blurred) null else behind?.takeIf { it.width == f.width && it.height == f.height }
+        if (b == null && !blurred) return@LaunchedEffect
+        if (person) {
+            val m = mask ?: return@LaunchedEffect
+            result = withContext(Dispatchers.Default) { cutOut(f, m, b) }
+        } else if (b != null) {
+            // Skips the slider positions passed over while the last one was still being drawn.
+            snapshotFlow { key }.conflate().collect { now ->
+                result = withContext(Dispatchers.Default) { keyed(f, now, b) }
+            }
         }
     }
     val pickPicture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -283,20 +314,27 @@ fun GreenScreenSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Green screen", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Text("Background", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 if (clip.original != null) TextButton({ vm.removeGreenScreen(clip.id); onDismiss() }) { Text("Remove") }
-                GradientButton("Apply") { vm.greenScreen(clip.id, key, backdrop); onDismiss() }
+                GradientButton("Apply") { vm.greenScreen(clip.id, key.takeUnless { person }, backdrop); onDismiss() }
+            }
+            ChoiceRow {
+                Pill("AI cut-out", person) { person = true }
+                Pill("Green screen", !person) {
+                    person = false
+                    if (backdrop == Backdrop.Blurred) backdrop = Backdrop.Plain(0xFF101018.toInt())
+                }
             }
             (result ?: frame)?.let { picture ->
                 Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                     Image(
-                        picture.asImageBitmap(), "Green screen preview",
+                        picture.asImageBitmap(), "Background preview",
                         Modifier.height(260.dp).aspectRatio(picture.width.toFloat() / picture.height)
                             .clip(RoundedCornerShape(12.dp))
-                            .pointerInput(frame) {
+                            .pointerInput(frame, person) {
                                 // A tap picks the colour to remove from the untouched frame.
                                 detectTapGestures { tap ->
-                                    frame?.let {
+                                    if (!person) frame?.let {
                                         val x = (tap.x / size.width * it.width).toInt().coerceIn(0, it.width - 1)
                                         val y = (tap.y / size.height * it.height).toInt().coerceIn(0, it.height - 1)
                                         key = key.copy(color = it.getPixel(x, y))
@@ -307,14 +345,19 @@ fun GreenScreenSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) {
                     )
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(24.dp).background(Color(key.color), CircleShape).border(2.dp, Color.White, CircleShape))
-                Text("  Colour to remove. Tap the picture to pick it.", color = Muted, style = MaterialTheme.typography.labelMedium)
+            if (person) Text(
+                "Finds people and keeps them. Works best with one or two people, well lit and facing the camera.",
+                color = Muted, style = MaterialTheme.typography.labelMedium,
+            ) else Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(24.dp).background(Color(key.color), CircleShape).border(2.dp, Color.White, CircleShape))
+                    Text("  Colour to remove. Tap the picture to pick it.", color = Muted, style = MaterialTheme.typography.labelMedium)
+                }
+                SliderRow("Strength", "${(key.tolerance * 100).toInt()}") { AppSlider(key.tolerance, { key = key.copy(tolerance = it) }) }
+                SliderRow("Soft edge", "${(key.softness * 100).toInt()}") { AppSlider(key.softness, { key = key.copy(softness = it) }) }
+                SliderRow("De-spill", "${(key.spill * 100).toInt()}") { AppSlider(key.spill, { key = key.copy(spill = it) }) }
             }
-            SliderRow("Strength", "${(key.tolerance * 100).toInt()}") { AppSlider(key.tolerance, { key = key.copy(tolerance = it) }) }
-            SliderRow("Soft edge", "${(key.softness * 100).toInt()}") { AppSlider(key.softness, { key = key.copy(softness = it) }) }
-            SliderRow("De-spill", "${(key.spill * 100).toInt()}") { AppSlider(key.spill, { key = key.copy(spill = it) }) }
-            Text("Background", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
+            Text("Replace with", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
             Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf(0xFF101018, 0xFFFFFFFF, 0xFF0A4DFF, 0xFFFF8A3D, 0xFF7C4DFF).map { it.toInt() }.forEach { c ->
                     Box(
@@ -325,6 +368,7 @@ fun GreenScreenSheet(vm: EditorViewModel, clip: Clip, onDismiss: () -> Unit) {
                 }
             }
             Row {
+                if (person) Pill("Blur", backdrop == Backdrop.Blurred) { backdrop = Backdrop.Blurred }
                 Pill("Photo", backdrop is Backdrop.Picture) {
                     pickPicture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }

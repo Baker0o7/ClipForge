@@ -1,0 +1,120 @@
+package com.baker.clipforge
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/** Cutting pauses, auto colour and cutting a person out of their background. */
+@RunWith(AndroidJUnit4::class)
+class AiEditTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app = instrumentation.targetContext
+    private val shots = File(app.getExternalFilesDir(null), "shots").apply { mkdirs() }
+    private val device = UiDevice.getInstance(instrumentation)
+
+    private fun shoot(name: String) {
+        SystemClock.sleep(2500)
+        val image = instrumentation.uiAutomation.takeScreenshot() ?: return
+        File(shots, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 90, it) }
+    }
+
+    private fun asset(name: String): Uri {
+        val file = File(app.filesDir, name)
+        instrumentation.context.assets.open(name).use { input -> file.outputStream().use { input.copyTo(it) } }
+        return Uri.fromFile(file)
+    }
+
+    @Test
+    fun aiEditing() {
+        val pauses = asset("pauses.mp4")
+        val person = asset("person.mp4")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var vm: EditorViewModel
+            fun ui(block: () -> Unit) = scenario.onActivity { block() }
+            scenario.onActivity { vm = ViewModelProvider(it)[EditorViewModel::class.java] }
+            fun waitUntil(what: String, minutes: Int, done: () -> Boolean) {
+                val deadline = SystemClock.elapsedRealtime() + minutes * 60_000L
+                var finished = false
+                while (!finished && SystemClock.elapsedRealtime() < deadline) {
+                    SystemClock.sleep(1000)
+                    ui { finished = done() }
+                }
+                assertTrue("$what did not finish", finished)
+            }
+
+            ui { vm.newDraft(listOf(pauses)) }
+            waitUntil("Import", 1) { vm.project.clips.size == 1 }
+            device.wait(Until.findObject(By.text("AI")), 5000)!!.click()
+            shoot("a1-ai-panel")
+            device.pressBack()
+            ui { vm.removePauses(550) }
+            waitUntil("Pauses", 3) { vm.working == null }
+            ui {
+                val lengths = vm.project.clips.map { it.outputMs }
+                Log.i("AiEditTest", "pauses: $lengths message=${vm.message}")
+                assertEquals("Pieces: $lengths", 3, lengths.size)
+                assertTrue("Pieces: $lengths", lengths.all { it in 900..1700 })
+                vm.undo()
+                assertEquals(1, vm.project.clips.size)
+                vm.closeDraft()
+            }
+
+            ui { vm.newDraft(listOf(person)) }
+            waitUntil("Import", 1) { vm.project.clips.size == 1 }
+            ui { vm.autoColor() }
+            waitUntil("Auto colour", 3) { vm.working == null }
+            var id = 0L
+            ui {
+                Log.i("AiEditTest", "curves=${vm.project.grade.curves} message=${vm.message}")
+                assertTrue("Auto colour changed nothing", !vm.project.grade.isNeutral)
+                vm.undo()
+                id = vm.project.clips.first().id
+                vm.selectedId = id
+            }
+
+            for ((name, backdrop) in listOf("blurred" to Backdrop.Blurred, "person" to Backdrop.Plain(Color.RED))) {
+                ui { vm.message = null; vm.greenScreen(id, null, backdrop) }
+                waitUntil("Cut-out", 8) { vm.working == null }
+                ui {
+                    val clip = vm.project.clips.first()
+                    assertNotNull("Cut-out failed: ${vm.message}", clip.original)
+                    File(clip.uri.path!!).copyTo(File(shots, "$name.mp4"), overwrite = true)
+                }
+            }
+            // The wall above the portrait should now be red, and the face should not.
+            val retriever = MediaMetadataRetriever()
+            retriever.setDataSource(File(shots, "person.mp4").path)
+            val frame = retriever.getFrameAtTime(1_000_000)!!
+            retriever.release()
+            fun at(x: Float, y: Float) = frame.getPixel((x * frame.width).toInt(), (y * frame.height).toInt())
+            val wall = at(0.5f, 0.1f)
+            val face = at(309f / 720, 729f / 1280)
+            Log.i("AiEditTest", "wall=${Integer.toHexString(wall)} face=${Integer.toHexString(face)}")
+            assertTrue("Background not replaced", Color.red(wall) > 180 && Color.green(wall) < 80 && Color.blue(wall) < 80)
+            assertTrue("Face was removed", !(Color.red(face) > 180 && Color.green(face) < 80 && Color.blue(face) < 80))
+
+            shoot("a2-background-done")
+            device.wait(Until.findObject(By.text("Background")), 8000)?.click()
+            shoot("a3-background-sheet")
+            device.pressBack()
+            SystemClock.sleep(800)
+            ui { vm.selectedId = null; vm.closeDraft() }
+        }
+    }
+}

@@ -13,7 +13,7 @@ android {
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.24.0"
+        versionName = "0.25.0"
         // The emulator test only needs its own processor type, which saves a long build.
         ndk { abiFilters += System.getenv("ONLY_ABI")?.let(::listOf) ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild { cmake { arguments += "-DCMAKE_BUILD_TYPE=Release" } }
@@ -46,6 +46,8 @@ dependencies {
     // On-device detection for smart reframe.
     implementation("com.google.mlkit:face-detection:16.1.7")
     implementation("com.google.mlkit:object-detection:17.0.2")
+    // Person cut-out, with the model inside the app.
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
 
     val media3 = "1.8.0"
     implementation("androidx.media3:media3-exoplayer:$media3")
