@@ -29,7 +29,6 @@ import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.effect.BitmapOverlay
-import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
@@ -173,7 +172,7 @@ class Exporter(private val context: Context) {
             val audio = mutableListOf<AudioProcessor>()
             val video = mutableListOf<Effect>()
             // Dropped on each clip in the source's own time, so a sped-up clip keeps more of its frames.
-            if (p.export.fps > 0) video += FrameDropEffect.createDefaultFrameDropEffect(p.export.fps / clip.speed)
+            if (p.export.fps > 0) video += FrameRateCap(p.export.fps / clip.speed)
             video += clip.transform()
             video += Presentation.createForWidthAndHeight(
                 p.outWidth, p.outHeight, clip.layout
