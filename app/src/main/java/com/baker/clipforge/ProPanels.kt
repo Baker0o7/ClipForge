@@ -74,7 +74,7 @@ fun CompareButton(preview: PreviewState) {
                 })
             }
             .padding(horizontal = 12.dp, vertical = 8.dp),
-        color = if (preview.comparing) Color.Black else Color.White,
+        color = if (preview.comparing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
         style = MaterialTheme.typography.labelMedium,
     )
 }

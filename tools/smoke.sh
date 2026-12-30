@@ -6,6 +6,13 @@ gradle :app:installDebug :app:installDebugAndroidTest --stacktrace || exit 1
 adb logcat -c
 adb shell am instrument -w com.baker.clipforge.test/androidx.test.runner.AndroidJUnitRunner | tee report/result.txt
 adb logcat -d -v brief '*:E' SmokeTest:I AiTest:I ProTest:I AiEditTest:I ClipForge:I | grep -E -A30 'ClipForge|SmokeTest|AiTest|AiEditTest|ProTest|AndroidRuntime|Transformer|ExoPlayer' | head -n 700 > report/errors.txt
+# Thousands of random taps and swipes, to shake out crashes and freezes.
+for seed in 7 1234; do
+  adb logcat -c
+  adb shell monkey -p com.baker.clipforge -s $seed --pct-syskeys 0 --throttle 100 -v 3000 > /tmp/monkey.txt 2>&1
+  echo "== seed $seed: $(grep -cE 'CRASH|NOT RESPONDING' /tmp/monkey.txt) problems, $(grep -E 'Events injected' /tmp/monkey.txt)" >> report/monkey.txt
+  grep -A30 -E 'CRASH|NOT RESPONDING' /tmp/monkey.txt | head -80 >> report/monkey.txt
+done
 adb pull /sdcard/Android/data/com.baker.clipforge/files/shots report/ || true
 # One frame from the middle of the exported video, to compare with the preview.
 if [ -f report/shots/export.mp4 ]; then

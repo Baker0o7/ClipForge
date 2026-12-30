@@ -199,12 +199,14 @@ fun Timeline(
 /** Time marks, spaced so the labels never collide at the current zoom. */
 @Composable
 private fun Ruler(durationMs: Long, beats: List<Long>) {
+    val labels = Muted.toArgb()
+    val mark = Accent
     val zoom = LocalZoom.current
     val step = listOf(1, 2, 5, 10, 30, 60).firstOrNull { it * zoom >= 56f } ?: 120
     val density = LocalDensity.current
-    val paint = remember(density) {
+    val paint = remember(density, labels) {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = Muted.toArgb()
+            color = labels
             textSize = with(density) { 11.sp.toPx() }
         }
     }
@@ -212,7 +214,7 @@ private fun Ruler(durationMs: Long, beats: List<Long>) {
     Canvas(Modifier.width(widthOf(durationMs)).height(18.dp)) {
         val perSecond = size.width / (durationMs.coerceAtLeast(1) / 1000f)
         for (beat in beats) {
-            drawCircle(Accent, 2.dp.toPx(), Offset(beat / 1000f * perSecond, size.height - 2.dp.toPx()))
+            drawCircle(mark, 2.dp.toPx(), Offset(beat / 1000f * perSecond, size.height - 2.dp.toPx()))
         }
         for (second in 0..(durationMs / 1000).toInt() step step) {
             drawContext.canvas.nativeCanvas.drawText(

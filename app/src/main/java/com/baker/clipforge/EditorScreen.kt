@@ -259,13 +259,13 @@ fun EditorScreen(vm: EditorViewModel) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
             Clock(preview, project.durationMs, Modifier.align(Alignment.CenterStart))
             Box(
-                Modifier.align(Alignment.Center).size(44.dp).clip(CircleShape).background(Color.White)
+                Modifier.align(Alignment.Center).size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer)
                     .clickable { preview.toggle() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     if (preview.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play or pause",
-                    Modifier.size(28.dp), tint = Color.Black,
+                    Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
             Row(Modifier.align(Alignment.CenterEnd)) {
@@ -863,7 +863,7 @@ private fun Tool(
     val tint = when {
         !enabled -> Color(0xFF55555E)
         active -> Accent
-        else -> Color.White
+        else -> MaterialTheme.colorScheme.onSurface
     }
     Column(
         Modifier.clip(RoundedCornerShape(16.dp)).clickable(enabled = enabled, onClick = onClick)

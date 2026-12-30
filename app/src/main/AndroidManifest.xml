@@ -3,6 +3,11 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Only used to download the speech model the first time captions are made. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lets an export finish while the app is in the background. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Lets the app find the phone's text-to-speech engine on Android 11 and later. -->
     <queries>
@@ -12,6 +17,8 @@
     </queries>
 
     <application
+        android:name=".App"
+        android:largeHeap="true"
         android:label="ClipForge"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/AppTheme">
@@ -19,11 +26,15 @@
             android:name=".MainActivity"
             android:exported="true"
             android:screenOrientation="portrait"
-            android:configChanges="uiMode">
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|density|fontScale|locale|layoutDirection|navigation|colorMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".WorkService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaProcessing" />
     </application>
 </manifest>

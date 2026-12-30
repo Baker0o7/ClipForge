@@ -1,6 +1,9 @@
 package com.baker.clipforge
 
 import android.app.Application
+import android.content.Intent
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Log
@@ -91,6 +94,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     var draftList by mutableStateOf(emptyList<DraftInfo>())
         private set
 
+    private fun refreshDrafts() = drafts.list { draftList = it }
+
     init {
         // Half-written videos left behind if the app was closed during an export.
         app.cacheDir.listFiles { f -> f.name.startsWith("export_") }?.forEach { it.delete() }
@@ -101,9 +106,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 .flatMap { it.listFiles()?.toList().orEmpty() }
         )
         refreshDrafts()
+        // Keeps the app alive while there is work to finish.
+        viewModelScope.launch {
+            snapshotFlow { exporting || working != null || stabilizing != null }.distinctUntilChanged().collect { busy ->
+                val service = Intent(app, WorkService::class.java)
+                runCatching { if (busy) app.startService(service) else app.stopService(service) }
+            }
+        }
     }
-
-    private fun refreshDrafts() = drafts.list { draftList = it }
 
     fun openDraft(id: Long) {
         val saved = drafts.load(id) ?: run {
@@ -822,5 +832,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         stopRecording()
         exporter.cancel()
+        val app = getApplication<Application>()
+        app.stopService(Intent(app, WorkService::class.java))
     }
 }

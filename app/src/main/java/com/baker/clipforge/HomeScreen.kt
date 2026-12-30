@@ -22,6 +22,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Palette
+import android.content.Intent
+import android.os.Build
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,7 +42,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun HomeScreen(vm: EditorViewModel) {
+fun HomeScreen(vm: EditorViewModel, appearance: Appearance) {
+    var choosingLook by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var deleting by remember { mutableStateOf<DraftInfo?>(null) }
     val pickVideos = rememberLauncherForActivityResult(
@@ -61,19 +68,30 @@ fun HomeScreen(vm: EditorViewModel) {
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Text("ClipForge", style = MaterialTheme.typography.headlineMedium)
-                Text("Make something worth watching", color = Muted)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(AccentBrush)) {
+                        Image(
+                            painterResource(R.drawable.ic_foreground), null, Modifier.fillMaxSize().scale(1.5f),
+                            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary),
+                        )
+                    }
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("ClipForge", style = MaterialTheme.typography.headlineMedium)
+                        Text("Make something worth watching", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    FilledTonalIconButton({ choosingLook = true }) { Icon(Icons.Rounded.Palette, "Appearance") }
+                }
                 Column(
                     Modifier.padding(top = 20.dp).fillMaxWidth().height(148.dp).clip(RoundedCornerShape(28.dp))
                         .background(AccentBrush).clickable { newVideo() },
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(Modifier.size(52.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Add, null, tint = Color.Black, modifier = Modifier.size(30.dp))
+                    Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.onPrimary, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
                     }
                     Text(
-                        "New video", Modifier.padding(top = 12.dp), color = Color.White,
+                        "New video", Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onPrimary,
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
@@ -96,6 +114,9 @@ fun HomeScreen(vm: EditorViewModel) {
             DraftCard(draft, onOpen = { vm.openDraft(draft.id) }, onDelete = { deleting = draft })
         }
     }
+
+    if (choosingLook) AppearanceSheet(appearance) { choosingLook = false }
+    CrashNotice()
 
     deleting?.let { draft ->
         AlertDialog(
@@ -162,4 +183,60 @@ private fun DraftCard(draft: DraftInfo, onOpen: () -> Unit, onDelete: () -> Unit
             )
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppearanceSheet(appearance: Appearance, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+            Text("Appearance", style = MaterialTheme.typography.titleLarge)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                ThemeMode.entries.forEachIndexed { i, mode ->
+                    SegmentedButton(
+                        appearance.mode == mode, { appearance.choose(mode = mode) },
+                        SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
+                    ) { Text(mode.label) }
+                }
+            }
+            if (Build.VERSION.SDK_INT >= 31) Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Wallpaper colours")
+                    Text("Match the colours of your phone", color = Muted, style = MaterialTheme.typography.labelMedium)
+                }
+                Switch(appearance.wallpaper, { appearance.choose(wallpaper = it) })
+            }
+            Text(
+                "The editor stays dark, so that you can judge your video.",
+                Modifier.padding(top = 12.dp), color = Muted, style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    }
+}
+
+/** Offers the details of the last crash, once, to be passed on. */
+@Composable
+private fun CrashNotice() {
+    val context = LocalContext.current
+    var report by remember {
+        mutableStateOf(App.crashFile(context).takeIf { it.exists() }?.let { runCatching { it.readText() }.getOrNull() })
+    }
+    val text = report ?: return
+    fun done() {
+        App.crashFile(context).delete()
+        report = null
+    }
+    AlertDialog(
+        onDismissRequest = { done() },
+        title = { Text("ClipForge closed unexpectedly") },
+        text = { Text("Your drafts are saved. You can share the error details so the fault can be fixed.") },
+        confirmButton = {
+            TextButton({
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                context.startActivity(Intent.createChooser(send, "Share error details"))
+                done()
+            }) { Text("Share details") }
+        },
+        dismissButton = { TextButton({ done() }) { Text("Dismiss") } },
+    )
 }

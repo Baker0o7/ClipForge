@@ -178,6 +178,15 @@ class SmokeTest {
             assertNotNull("Export did not finish", saved)
             ui { vm.exported = null; vm.closeDraft() }
             shoot("6-drafts")
+            device.findObject(By.desc("Appearance"))!!.click()
+            shoot("6a-appearance")
+            device.findObject(By.text("Dark"))!!.click()
+            device.pressBack()
+            shoot("6b-home-dark")
+            device.findObject(By.desc("Appearance"))!!.click()
+            device.wait(Until.findObject(By.text("Light")), 5000)!!.click()
+            device.pressBack()
+            shoot("6c-home-light")
         }
     }
 }
