@@ -339,7 +339,10 @@ fun EditorScreen(vm: EditorViewModel) {
                 Panel.BEATS -> BeatsPanel(vm) { pickMusic.launch(arrayOf("audio/*")) }
                 Panel.EFFECTS -> if (clip != null) Column {
                     Chips(VideoFx.entries, { it.label }, clip.fx) { fx -> vm.updateSelected { it.copy(fx = fx) } }
-                    TextButton({ vm.edit { p -> p.copy(clips = p.clips.map { it.copy(fx = clip.fx) }) } }) {
+                    TextButton({
+                        vm.edit { p -> p.copy(clips = p.clips.map { it.copy(fx = clip.fx) }) }
+                        vm.message = "${clip.fx.label} is on all clips"
+                    }) {
                         Text("Apply to all clips")
                     }
                 }
@@ -356,6 +359,7 @@ fun EditorScreen(vm: EditorViewModel) {
                         }
                         TextButton({
                             vm.edit { p -> p.copy(clips = p.clips.map { it.copy(transition = clip.transition) }) }
+                            vm.message = "${clip.transition.label} is on every cut"
                         }) { Text("Apply to all cuts") }
                     }
                 }
@@ -407,32 +411,32 @@ fun EditorScreen(vm: EditorViewModel) {
             if (clip != null) Tool(Icons.Rounded.KeyboardArrowDown, "Done") { vm.selectedId = null }
             Row(Modifier.weight(1f).scrollFade(tools).horizontalScroll(tools)) {
                 if (clip == null) {
+                    Tool(Icons.Rounded.ContentCut, "Split") { split() }
                     Tool(Icons.Rounded.TextFields, "Text") { newText() }
                     Tool(Icons.Rounded.ClosedCaption, "Captions", project.captions.isNotEmpty()) {
                         preview.video.pause()
                         captioning = true
                     }
-                    Tool(Icons.Rounded.AddPhotoAlternate, "Sticker") { addSticker() }
                     Tool(Icons.Rounded.MusicNote, "Music") { pickMusic.launch(arrayOf("audio/*")) }
-                    Tool(Icons.Rounded.GraphicEq, "Beats", panel == Panel.BEATS) { toggle(Panel.BEATS) }
-                    Tool(Icons.Rounded.Palette, "Grade", !project.grade.isNeutral) { toggle(Panel.GRADE) }
+                    Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Sound", panel == Panel.SOUND) { toggle(Panel.SOUND) }
+                    Tool(Icons.Rounded.FilterVintage, "Filters", panel == Panel.FILTER) { toggle(Panel.FILTER) }
                     Tool(Icons.Rounded.AutoAwesome, "Effects") {
                         var end = 0L
                         val under = project.clips.firstOrNull { end += it.outputMs; preview.positionMs < end }
                         vm.selectedId = (under ?: project.clips.lastOrNull())?.id
                         panel = Panel.EFFECTS
                     }
-                    Tool(Icons.Rounded.FilterVintage, "Filters", panel == Panel.FILTER) { toggle(Panel.FILTER) }
+                    Tool(Icons.Rounded.Palette, "Grade", !project.grade.isNeutral) { toggle(Panel.GRADE) }
+                    Tool(Icons.Rounded.AddPhotoAlternate, "Sticker") { addSticker() }
                     Tool(Icons.Rounded.PictureInPicture, "PiP") {
                         preview.video.pause()
                         pickPip.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                     }
-                    Tool(Icons.Rounded.Face, "Reframe") { preview.video.pause(); confirmReframe = true }
                     Tool(Icons.Rounded.Mic, "Voiceover") { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
-                    Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Sound", panel == Panel.SOUND) { toggle(Panel.SOUND) }
-                    Tool(Icons.Rounded.ContentCut, "Split") { split() }
+                    Tool(Icons.Rounded.GraphicEq, "Beats", panel == Panel.BEATS) { toggle(Panel.BEATS) }
                     Tool(Icons.Rounded.AspectRatio, "Ratio", panel == Panel.RATIO) { toggle(Panel.RATIO) }
                     Tool(Icons.Rounded.Tune, "Adjust", panel == Panel.ADJUST) { toggle(Panel.ADJUST) }
+                    Tool(Icons.Rounded.Face, "Reframe") { preview.video.pause(); confirmReframe = true }
                     Tool(Icons.Rounded.Hd, "Enhance", project.enhance) {
                         // Turning it on also selects 1080p; the export sheet can still change that.
                         vm.edit {
@@ -446,12 +450,12 @@ fun EditorScreen(vm: EditorViewModel) {
                     Tool(Icons.Rounded.Crop, "Trim", panel == Panel.TRIM) { toggle(Panel.TRIM) }
                     Tool(Icons.Rounded.Speed, "Speed", panel == Panel.SPEED) { toggle(Panel.SPEED) }
                     Tool(Icons.Rounded.Delete, "Delete") { deleteClip() }
+                    Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
                     Tool(Icons.Rounded.Animation, "Transition", panel == Panel.TRANSITION) { toggle(Panel.TRANSITION) }
                     Tool(Icons.Rounded.ZoomIn, "Zoom", panel == Panel.ZOOM) { toggle(Panel.ZOOM) }
                     Tool(Icons.Rounded.RecordVoiceOver, "Voice FX", panel == Panel.VOICE_FX) { toggle(Panel.VOICE_FX) }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", panel == Panel.CLIP_VOLUME) { toggle(Panel.CLIP_VOLUME) }
                     Tool(Icons.Rounded.AutoAwesome, "Effects", panel == Panel.EFFECTS) { toggle(Panel.EFFECTS) }
-                    Tool(Icons.Rounded.ContentCopy, "Duplicate") { vm.duplicateSelected() }
                     Tool(Icons.Rounded.AcUnit, "Freeze") { preview.video.pause(); vm.freeze(preview.positionMs) }
                     Tool(Icons.Rounded.Face, "Reframe") { preview.video.pause(); vm.reframe(clip.id) }
                     Tool(Icons.Rounded.Wallpaper, "Green screen", clip.original != null) {
@@ -804,19 +808,6 @@ private fun StickerSheet(
     }
 }
 
-private fun Modifier.scrollFade(state: ScrollState) = drawWithContent {
-    drawContent()
-    val edge = 36.dp.toPx()
-    if (state.canScrollForward) drawRect(
-        Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), size.width - edge, size.width),
-        topLeft = Offset(size.width - edge, 0f),
-    )
-    if (state.canScrollBackward) drawRect(
-        Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), 0f, edge),
-        size = Size(edge, size.height),
-    )
-}
-
 @Composable
 private fun AdjustSize(value: Float, onSet: (Float) -> Unit) {
     var size by remember(value) { mutableFloatStateOf(value) }
@@ -862,7 +853,7 @@ private fun Clock(preview: PreviewState, durationMs: Long, modifier: Modifier = 
 
 @Composable
 private fun <T> Chips(options: List<T>, label: (T) -> String, selected: T?, onPick: (T) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
+    ChoiceRow {
         options.forEach { Pill(label(it), it == selected) { onPick(it) } }
     }
 }
@@ -924,7 +915,7 @@ private fun TextDialog(
                 Switch(aloud, { aloud = it })
             }
             Text("Font")
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
+            ChoiceRow {
                 TextFont.entries.forEach {
                     Pill(it.label, font == it, FontFamily(it.typeface)) { font = it }
                 }

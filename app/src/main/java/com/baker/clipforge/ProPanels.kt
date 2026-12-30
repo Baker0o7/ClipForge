@@ -50,7 +50,7 @@ import kotlin.math.hypot
 
 @Composable
 private fun <T> Choices(options: List<T>, label: (T) -> String, selected: T?, onPick: (T) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
+    ChoiceRow {
         options.forEach { Pill(label(it), it == selected) { onPick(it) } }
     }
 }
@@ -100,10 +100,13 @@ fun GradePanel(vm: EditorViewModel) {
                     TextButton({ set { Grade() } }) { Text("Reset all grading") }
                 }
                 GradeTab.CURVES -> Curves(grade.curves) { curves -> set { it.copy(curves = curves) } }
-                GradeTab.WHEELS -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GradeTab.WHEELS -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) { ColorWheel("Shadows", grade.shadows) { w -> set { it.copy(shadows = w) } } }
                     Box(Modifier.weight(1f)) { ColorWheel("Midtones", grade.mids) { w -> set { it.copy(mids = w) } } }
                     Box(Modifier.weight(1f)) { ColorWheel("Highlights", grade.highlights) { w -> set { it.copy(highlights = w) } } }
+                  }
+                  TextButton({ set { it.copy(shadows = Wheel(), mids = Wheel(), highlights = Wheel()) } }) { Text("Reset wheels") }
                 }
                 GradeTab.LUT -> {
                     Text(grade.lutName ?: "Load a 3D LUT (.cube) from your phone.", color = Muted)
@@ -165,7 +168,7 @@ private fun ColorWheel(label: String, wheel: Wheel, onSet: (Wheel) -> Unit) {
     var now by remember(wheel) { mutableStateOf(wheel) }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(
-            Modifier.size(92.dp).pointerInput(wheel) {
+            Modifier.size(80.dp).pointerInput(wheel) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     fun move(at: Offset) {
@@ -211,7 +214,7 @@ fun BeatsPanel(vm: EditorViewModel, onAddMusic: () -> Unit) {
             }
             else -> {
                 Text("${project.beats.size} beats, about ${tempo(project.beats)} a minute. Change clip lengths so cuts land on them:", color = Muted)
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                ChoiceRow {
                     Pill("Nearest beat", false) { vm.syncCuts(null) }
                     listOf(1, 2, 4, 8).forEach { n -> Pill(if (n == 1) "1 beat each" else "$n beats each", false) { vm.syncCuts(n) } }
                 }
@@ -360,7 +363,7 @@ fun ExportSheet(vm: EditorViewModel, onDismiss: () -> Unit, onExport: () -> Unit
             Text("Export video", style = MaterialTheme.typography.titleLarge)
             Text("${time(project.durationMs)} · MP4 · ${project.outWidth}×${project.outHeight}", color = Muted)
             Text("Resolution", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
+            ChoiceRow {
                 SIZES.forEach { (side, name) ->
                     Pill(name, !custom && settings.shortSide == side) {
                         custom = false
@@ -412,7 +415,12 @@ fun ExportSheet(vm: EditorViewModel, onDismiss: () -> Unit, onExport: () -> Unit
 fun QueueList(vm: EditorViewModel) {
     val context = LocalContext.current
     if (vm.jobs.isEmpty()) return
-    Text("Exports", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall)
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Exports", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        if (vm.jobs.count { it.state == JobState.DONE || it.state == JobState.FAILED } > 1) {
+            TextButton({ vm.clearFinished() }) { Text("Clear finished") }
+        }
+    }
     vm.jobs.forEach { job ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

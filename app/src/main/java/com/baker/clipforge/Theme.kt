@@ -3,7 +3,10 @@
 package com.baker.clipforge
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -154,4 +160,25 @@ fun SliderRow(label: String, readout: String, slider: @Composable () -> Unit) {
             style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End,
         )
     }
+}
+
+/** Fades whichever edge of a scrolling row has more beyond it, into the colour behind the row. */
+fun Modifier.scrollFade(state: ScrollState, behind: Color = Color.Black) = drawWithContent {
+    drawContent()
+    val edge = 36.dp.toPx()
+    if (state.canScrollForward) drawRect(
+        Brush.horizontalGradient(listOf(Color.Transparent, behind), size.width - edge, size.width),
+        topLeft = Offset(size.width - edge, 0f),
+    )
+    if (state.canScrollBackward) drawRect(
+        Brush.horizontalGradient(listOf(behind, Color.Transparent), 0f, edge),
+        size = Size(edge, size.height),
+    )
+}
+
+/** A row of choices that shows when there are more to scroll to. */
+@Composable
+fun ChoiceRow(content: @Composable RowScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    Row(Modifier.scrollFade(scroll, Sheet).horizontalScroll(scroll), content = content)
 }

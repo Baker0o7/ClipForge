@@ -734,6 +734,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    fun clearFinished() {
+        jobs = jobs.filter { it.state == JobState.QUEUED || it.state == JobState.RUNNING }
+    }
+
     /** Cancels one export, or clears it from the list if it has finished. */
     fun cancelExport(id: Int) {
         val job = jobs.find { it.id == id } ?: return

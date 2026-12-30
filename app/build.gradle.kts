@@ -13,7 +13,7 @@ android {
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.23.2"
+        versionName = "0.24.0"
         // The emulator test only needs its own processor type, which saves a long build.
         ndk { abiFilters += System.getenv("ONLY_ABI")?.let(::listOf) ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         externalNativeBuild { cmake { arguments += "-DCMAKE_BUILD_TYPE=Release" } }
