@@ -22,6 +22,7 @@ fun AutoEditSheet(vm: EditorViewModel, onAddMusic: () -> Unit, onDismiss: () -> 
     var style by remember { mutableStateOf(EditStyle.TALKING) }
     var captions by remember { mutableStateOf(true) }
     var vertical by remember { mutableStateOf(false) }
+    var tidy by remember { mutableStateOf(true) }
     var length by remember { mutableLongStateOf(30_000L) }
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
@@ -45,11 +46,15 @@ fun AutoEditSheet(vm: EditorViewModel, onAddMusic: () -> Unit, onDismiss: () -> 
                 if (vm.project.music == null) TextButton(onAddMusic) { Text("Add music to cut to its beat") }
                 else Text("Cuts will follow your music.", color = Muted, style = MaterialTheme.typography.labelMedium)
             }
-            if (style == EditStyle.TALKING) Option("Captions", "Downloads the speech model the first time", captions) { captions = it }
+            if (style == EditStyle.TALKING) {
+                Option("Captions", "Downloads the speech model the first time", captions) { captions = it }
+                Option("Cut ums and repeats", "Listens for stumbles. It can miss some", tidy) { tidy = it }
+            }
             Option("Make vertical", "Crops to 9:16, following the subject", vertical) { vertical = it }
             GradientButton("Create edit", Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 onDismiss()
-                onStart(AutoOptions(style, captions && style == EditStyle.TALKING, vertical, length))
+                val talking = style == EditStyle.TALKING
+                onStart(AutoOptions(style, captions && talking, vertical, length, tidy && talking))
             }
         }
     }

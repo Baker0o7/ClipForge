@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -145,7 +146,7 @@ fun CaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit, onSeek: (Long) -> U
                             }
                         }) { Text("Share SRT") }
                     }
-                    Text("Tap a time to jump there. Edit any words that are wrong.", color = Muted)
+                    Text("Tap a time to jump there. Edit wrong words, or use the scissors to cut a line out of the video.", color = Muted)
                 }
                 items(project.captions, key = { it.id }) { caption ->
                     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -155,6 +156,11 @@ fun CaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit, onSeek: (Long) -> U
                             color = Accent, style = MaterialTheme.typography.labelMedium,
                         )
                         OutlinedTextField(typed[caption.id] ?: caption.text, { typed[caption.id] = it }, Modifier.weight(1f))
+                        // A voiceover's words are not part of the picture, so there is nothing to cut.
+                        if (caption.words.none { it.fixed }) IconButton({
+                            apply()
+                            vm.cutCaption(caption.id)
+                        }) { Icon(Icons.Rounded.ContentCut, "Cut this from the video") }
                         IconButton({
                             typed.remove(caption.id)
                             vm.edit { p -> p.copy(captions = p.captions.filterNot { it.id == caption.id }) }

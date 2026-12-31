@@ -1,6 +1,7 @@
 package com.baker.clipforge
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -180,10 +181,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     val selected: Clip? get() = project.clips.find { it.id == selectedId }
 
-    fun edit(change: (Project) -> Project) {
+    fun edit(retime: Boolean = true, change: (Project) -> Project) {
         var next = change(project)
         // Captions follow their video, unless this edit is about the captions themselves.
-        if (next.clips != project.clips && next.captions.isNotEmpty() && next.captions == project.captions) {
+        if (retime && next.clips != project.clips && next.captions.isNotEmpty() && next.captions == project.captions) {
             next = next.copy(captions = retimeCaptions(project, next, ::newId))
         }
         if (next == project) return
@@ -566,7 +567,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                             cut
                         }
                         if (removedMs > 0) notes += "%.1f s of pauses cut".format(removedMs / 1000f)
-                        next = next.copy(clips = withPunchIns(pieces))
+                        next = next.copy(clips = pieces)
                     }
                     EditStyle.HIGHLIGHTS -> {
                         var frames = 0
@@ -611,6 +612,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
 
+                // Existing captions follow the cuts now, before any clip is swapped for a new file.
+                if (next.clips != from.clips && from.captions.isNotEmpty()) {
+                    next = next.copy(captions = retimeCaptions(from, next, ::newId))
+                }
+
                 working = "Grading the colour" to 0
                 val curves = withContext(Dispatchers.IO) { autoCurves(app, next.clips) }
                 val preset = when (options.style) {
@@ -640,13 +646,30 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     if (reframed) notes += "made vertical"
                 }
 
-                if (options.captions) {
-                    // The edit is still worth having if the captions cannot be made.
+                if (options.captions || options.tidy) {
+                    // The edit is still worth having if the speech cannot be read.
                     try {
-                        val words = transcriber.words(next, SpeechModel.FAST, SpeechLanguage.entries.first()) { stage, percent ->
+                        val (model, language) = speechChoice()
+                        var words = transcriber.words(next, model, language) { stage, percent ->
                             working = stage to percent
                         }
-                        if (words.isNotEmpty()) {
+                        if (options.tidy) {
+                            val stumbles = findStumbles(words)
+                            if (stumbles.isNotEmpty()) {
+                                val before = next.copy(captions = words.map { Caption(newId(), listOf(it)) })
+                                val after = before.copy(clips = removeStretches(before.clips, stumbles, ::newId))
+                                if (after.clips.isNotEmpty()) {
+                                    // The words move with the cuts, and the ones cut out drop away.
+                                    words = retimeCaptions(before, after, ::newId).flatMap { it.words }
+                                    next = next.copy(
+                                        clips = after.clips,
+                                        captions = retimeCaptions(next, next.copy(clips = after.clips), ::newId),
+                                    )
+                                    notes += "${stumbles.size} stumbles cut"
+                                }
+                            }
+                        }
+                        if (options.captions && words.isNotEmpty()) {
                             next = next.copy(captions = toCaptions(words, ::newId))
                             notes += "captions added"
                         }
@@ -654,8 +677,15 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                         throw e
                     } catch (e: Throwable) {
                         Log.e("ClipForge", "Captions failed during auto edit", e)
-                        notes += "no captions: ${e.message}"
+                        notes += "speech not read: ${e.message}"
                     }
+                }
+
+                // Last, so that it aims at the pieces as they finally are.
+                if (options.style == EditStyle.TALKING) {
+                    working = "Framing the shots" to 0
+                    val shape = next.frameWidth.toFloat() / next.frameHeight
+                    next = next.copy(clips = withContext(Dispatchers.IO) { withPunchIns(app, next.clips, shape) })
                 }
 
                 if (draftId != draft) return@launch
@@ -664,7 +694,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 selectedId = null
-                edit { next }
+                edit(retime = false) { next }
                 message = "Edited" + (if (notes.isEmpty()) "" else ": " + notes.joinToString()) + ". Undo to compare."
             } catch (e: CancellationException) {
                 throw e
@@ -675,6 +705,62 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 working = null
             }
         }
+    }
+
+    /** The language and quality last chosen for captions. */
+    private fun speechChoice(): Pair<SpeechModel, SpeechLanguage> {
+        val saved = getApplication<Application>().getSharedPreferences("captions", Context.MODE_PRIVATE)
+        val model = SpeechModel.entries.find { it.name == saved.getString("model", null) } ?: SpeechModel.FAST
+        val language = SpeechLanguage.entries.find { it.name == saved.getString("language", null) } ?: SpeechLanguage.AUTO
+        return model to language
+    }
+
+    /** Listens to the whole video and cuts out filler words and repeats. */
+    fun cleanSpeech() {
+        if (working != null || project.clips.isEmpty()) return
+        val draft = draftId
+        val from = project
+        working = "Listening" to 0
+        thinking = viewModelScope.launch {
+            try {
+                val (model, language) = speechChoice()
+                val words = transcriber.words(from, model, language) { stage, percent -> working = stage to percent }
+                val stumbles = findStumbles(words)
+                if (draftId != draft) return@launch
+                val clips = removeStretches(from.clips, stumbles, ::newId)
+                if (project != from) {
+                    message = "The video changed while it was being checked, so nothing was cut"
+                } else if (words.isEmpty()) {
+                    message = "No speech was found"
+                } else if (stumbles.isEmpty() || clips.isEmpty()) {
+                    message = "No filler words or repeats found"
+                } else {
+                    selectedId = null
+                    edit { it.copy(clips = clips) }
+                    message = "Cut ${stumbles.size} filler words or repeats. Undo to compare."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e("ClipForge", "Cleaning up speech failed", e)
+                message = "Could not clean up the speech: ${e.message}"
+            } finally {
+                working = null
+            }
+        }
+    }
+
+    /** Cuts the part of the video under one caption line. */
+    fun cutCaption(id: Long) {
+        val line = project.captions.find { it.id == id } ?: return
+        val clips = removeStretches(project.clips, listOf(line.startMs..line.endMs), ::newId)
+        if (clips.isEmpty()) {
+            message = "That line is the whole video"
+            return
+        }
+        selectedId = null
+        edit { it.copy(clips = clips) }
+        message = "Cut from the video"
     }
 
     fun cancelWork() {

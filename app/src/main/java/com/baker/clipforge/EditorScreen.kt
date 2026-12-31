@@ -430,6 +430,11 @@ fun EditorScreen(vm: EditorViewModel) {
                         preview.video.pause()
                         autoEditing = true
                     }
+                    AiRow("Clean up speech", "Cuts ums and repeated words") {
+                        panel = Panel.NONE
+                        preview.video.pause()
+                        vm.cleanSpeech()
+                    }
                     AiRow("Auto captions", "Turns speech into subtitles") {
                         panel = Panel.NONE
                         preview.video.pause()

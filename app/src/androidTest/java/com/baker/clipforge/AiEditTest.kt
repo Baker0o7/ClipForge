@@ -108,6 +108,44 @@ class AiEditTest {
             ui {
                 Log.i("AiEditTest", "captioned: ${vm.project.captions.joinToString(" | ") { it.text }} message=${vm.message}")
                 assertTrue("No captions: ${vm.message}", vm.project.captions.isNotEmpty())
+                // Cutting a caption line takes that stretch out of the video.
+                val length = vm.project.durationMs
+                val lines = vm.project.captions.size
+                vm.cutCaption(vm.project.captions[1].id)
+                Log.i("AiEditTest", "cut line: $length -> ${vm.project.durationMs} lines $lines -> ${vm.project.captions.size}")
+                assertTrue("Nothing cut", vm.project.durationMs < length && vm.project.captions.size < lines)
+                vm.undo()
+                assertEquals(length, vm.project.durationMs)
+                vm.closeDraft()
+            }
+
+            // Stumbles: fillers and restarts go, deliberate repeats stay.
+            val said = listOf("So", "um", "I", "I", "went", "to", "the", "to", "the", "very", "very", "nice", "beach")
+                .mapIndexed { i, w -> Word(w, i * 500L, i * 500L + 400) }
+            val stumbles = findStumbles(said)
+            assertEquals(listOf(500L..900L, 1000L..1500L, 2500L..3500L), stumbles)
+            var id = 100L
+            val cut = removeStretches(listOf(Clip(1, pauses, 8000, 0, 8000)), stumbles) { id++ }
+            Log.i("AiEditTest", "stumbles cut: ${cut.map { it.startMs to it.endMs }}")
+            assertEquals(listOf(0L to 500L, 900L to 1000L, 1500L to 2500L, 3500L to 8000L).filter { it.second - it.first >= MIN_CLIP_MS },
+                cut.map { it.startMs to it.endMs })
+
+            // Tidying as part of the auto edit, on speech with nothing to tidy.
+            ui { vm.newDraft(listOf(speech)) }
+            waitUntil("Import", 1) { vm.project.clips.size == 1 }
+            ui { vm.autoEdit(AutoOptions(EditStyle.TALKING, captions = true, vertical = false, tidy = true)) }
+            waitUntil("Tidy", 15) { vm.working == null }
+            ui {
+                assertTrue("No captions after tidying", vm.project.captions.isNotEmpty())
+                vm.closeDraft()
+            }
+
+            // A punch-in aims at the face.
+            ui { vm.newDraft(listOf(person, person)) }
+            waitUntil("Import", 1) { vm.project.clips.size == 2 }
+            ui {
+                val aimed = withPunchIns(vm.getApplication(), vm.project.clips, 9f / 16)
+                Log.i("AiEditTest", "punch-in: ${aimed[1].zoom} ${aimed[1].panX} ${aimed[1].panY}")
                 vm.closeDraft()
             }
 
