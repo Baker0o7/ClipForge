@@ -124,8 +124,8 @@ class AiEditTest {
                 .mapIndexed { i, w -> Word(w, i * 500L, i * 500L + 400) }
             val stumbles = findStumbles(said)
             assertEquals(listOf(500L..900L, 1000L..1500L, 2500L..3500L), stumbles)
-            var id = 100L
-            val cut = removeStretches(listOf(Clip(1, pauses, 8000, 0, 8000)), stumbles) { id++ }
+            var pieceId = 100L
+            val cut = removeStretches(listOf(Clip(1, pauses, 8000, 0, 8000)), stumbles) { pieceId++ }
             Log.i("AiEditTest", "stumbles cut: ${cut.map { it.startMs to it.endMs }}")
             assertEquals(listOf(0L to 500L, 900L to 1000L, 1500L to 2500L, 3500L to 8000L).filter { it.second - it.first >= MIN_CLIP_MS },
                 cut.map { it.startMs to it.endMs })
