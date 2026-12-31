@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MovieFilter
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -77,6 +78,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -168,15 +171,27 @@ fun EditorScreen(vm: EditorViewModel) {
         )
     }
 
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(vm.message) {
-        vm.message?.let {
-            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-            vm.message = null
+        val message = vm.message ?: return@LaunchedEffect
+        vm.message = null
+        val undoable = "ndo to compare" in message || message.endsWith("or undo.") ||
+            message.endsWith(" is on all clips") || message.endsWith(" is on every cut")
+        if (!undoable || vm.project.clips.isEmpty()) {
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            return@LaunchedEffect
+        }
+        val after = vm.project
+        // Not in this effect, which restarts as soon as the message is taken.
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val text = message.substringBefore(". Undo to compare").substringBefore(". Fine-tune")
+            val result = snackbar.showSnackbar(text, "Undo", duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed && vm.project === after) vm.undo()
         }
     }
 
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     fun deleteClip() {
         vm.deleteSelected()
         val after = vm.project
@@ -394,7 +409,10 @@ fun EditorScreen(vm: EditorViewModel) {
                     if (project.music != null) {
                         VolumeSlider("Music", project.musicVolume) { v -> vm.edit { it.copy(musicVolume = v) } }
                         SongStart(project.music, project.musicStartMs) { ms -> vm.edit { it.copy(musicStartMs = ms) } }
-                        TextButton({ vm.edit { it.copy(music = null) } }) { Text("Remove music") }
+                        Row {
+                            TextButton({ pickMusic.launch(arrayOf("audio/*")) }) { Text("Change music") }
+                            TextButton({ vm.edit { it.copy(music = null) } }) { Text("Remove music") }
+                        }
                     }
                     if (project.voices.isNotEmpty()) {
                         TextButton({ vm.edit { it.copy(voices = emptyList()) } }) { Text("Remove voiceover") }
@@ -454,12 +472,15 @@ fun EditorScreen(vm: EditorViewModel) {
                 if (clip == null) {
                     Tool(Icons.Rounded.ContentCut, "Split") { split() }
                     Tool(Icons.Rounded.AutoFixHigh, "AI", panel == Panel.AI) { toggle(Panel.AI) }
+                    Tool(Icons.Rounded.MovieFilter, "Auto edit") { preview.video.pause(); autoEditing = true }
                     Tool(Icons.Rounded.TextFields, "Text") { newText() }
                     Tool(Icons.Rounded.ClosedCaption, "Captions", project.captions.isNotEmpty()) {
                         preview.video.pause()
                         captioning = true
                     }
-                    Tool(Icons.Rounded.MusicNote, "Music") { pickMusic.launch(arrayOf("audio/*")) }
+                    Tool(Icons.Rounded.MusicNote, "Music", project.music != null) {
+                        if (project.music == null) pickMusic.launch(arrayOf("audio/*")) else toggle(Panel.SOUND)
+                    }
                     Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Sound", panel == Panel.SOUND) { toggle(Panel.SOUND) }
                     Tool(Icons.Rounded.FilterVintage, "Filters", panel == Panel.FILTER) { toggle(Panel.FILTER) }
                     Tool(Icons.Rounded.AutoAwesome, "Effects") {
@@ -641,7 +662,12 @@ fun EditorScreen(vm: EditorViewModel) {
                     vm.exported = null
                 }) { Text("Share") }
             },
-            dismissButton = { TextButton({ vm.exported = null }) { Text("Done") } },
+            dismissButton = {
+                Row {
+                    TextButton({ vm.exported = null }) { Text("Done") }
+                    TextButton({ watch(context, uri); vm.exported = null }) { Text("Watch") }
+                }
+            },
         )
     }
 
@@ -938,6 +964,14 @@ private fun TextDialog(
     val colors = listOf(0xFFFFFFFF, 0xFF000000, 0xFFFFD60A, 0xFFFF453A, 0xFF30D158, 0xFF0A84FF).map { it.toInt() }
 
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        val typing = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            if (item.text.isEmpty()) {
+                // The field has to be on screen before it can take the keyboard.
+                delay(300)
+                typing.requestFocus()
+            }
+        }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -953,7 +987,7 @@ private fun TextDialog(
                     enabled = text.isNotBlank(),
                 ) { Text("Done") }
             }
-            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("Type text or emoji") })
+            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().focusRequester(typing), placeholder = { Text("Type text or emoji") })
             Row(Modifier.padding(vertical = 8.dp)) {
                 colors.forEach {
                     Box(

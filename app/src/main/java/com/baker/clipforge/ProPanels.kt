@@ -467,13 +467,13 @@ fun QueueList(vm: EditorViewModel) {
     }
     vm.jobs.forEach { job ->
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).clickable(enabled = job.uri != null) { job.uri?.let { watch(context, it) } }) {
                 Text("Video ${job.id} · ${time(job.project.durationMs)}", style = MaterialTheme.typography.labelLarge)
                 Text(
                     when (job.state) {
                         JobState.QUEUED -> "Waiting · ${job.project.outWidth}×${job.project.outHeight}"
                         JobState.RUNNING -> "Exporting ${job.percent}%"
-                        JobState.DONE -> "Saved · ${job.detail}"
+                        JobState.DONE -> "Saved · ${job.detail} · tap to watch"
                         JobState.FAILED -> "Failed: ${job.detail}"
                     },
                     color = Muted, style = MaterialTheme.typography.labelMedium, maxLines = 2,
@@ -484,6 +484,15 @@ fun QueueList(vm: EditorViewModel) {
                 Text(if (job.state == JobState.QUEUED || job.state == JobState.RUNNING) "Cancel" else "Clear")
             }
         }
+    }
+}
+
+fun watch(context: android.content.Context, uri: Uri) {
+    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try {
+        context.startActivity(view)
+    } catch (e: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(context, "No app on this phone can play it", android.widget.Toast.LENGTH_LONG).show()
     }
 }
 

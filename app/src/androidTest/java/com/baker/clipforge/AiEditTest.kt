@@ -89,6 +89,8 @@ class AiEditTest {
             SystemClock.sleep(800)
             ui { vm.autoEdit(AutoOptions(EditStyle.TALKING, captions = false, vertical = false)) }
             waitUntil("Talking", 5) { vm.working == null }
+            assertNotNull("No Undo offered", device.wait(Until.findObject(By.text("Undo")), 5000))
+            shoot("a6-auto-done")
             ui {
                 val clips = vm.project.clips
                 Log.i("AiEditTest", "talking: ${clips.map { it.outputMs to it.zoom }} message=${vm.message}")

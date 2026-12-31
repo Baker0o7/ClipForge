@@ -77,6 +77,11 @@ class SmokeTest {
         shoot(name)
         device.pressBack()
         SystemClock.sleep(800)
+        // The first Back only puts the keyboard away.
+        if (device.hasObject(By.text("Add text"))) {
+            device.pressBack()
+            SystemClock.sleep(800)
+        }
     }
 
     @Test
