@@ -150,6 +150,7 @@ class ProTest {
                 Log.i("ProTest", "synced=$lengths")
                 assertTrue("Cuts not on beats: $lengths", lengths.all { it in 1200..1800 })
             }
+            tap("Audio")
             tap("Beats")
             shoot("p3-beats")
             device.pressBack()
@@ -176,6 +177,8 @@ class ProTest {
             // Grading with a preset, a curve, a wheel and a LUT, exported two ways from the queue.
             ui { vm.newDraft(listOf(sample)) }
             waitUntil("Import", 1) { vm.project.clips.size == 1 }
+            tap("Look")
+            shoot("p3a-look-tools")
             tap("Grade")
             shoot("p4-grade-presets")
             tap("Curves")

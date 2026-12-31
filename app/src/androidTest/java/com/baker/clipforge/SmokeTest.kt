@@ -60,7 +60,12 @@ class SmokeTest {
     }
 
     /** Opens something by its label and takes a picture, then backs out. */
-    private fun visit(label: String, name: String) {
+    private fun visit(label: String, name: String, group: String? = null) {
+        if (group != null) {
+            device.wait(Until.findObject(By.text(group)), 3000) ?: scroll(forward = true)
+            device.wait(Until.findObject(By.text(group)), 3000)!!.click()
+            SystemClock.sleep(800)
+        }
         var target = device.wait(Until.findObject(By.text(label)), 3000)
         // Tools further along the toolbar are off screen: swipe one way, then back.
         var swipes = 0
@@ -82,6 +87,11 @@ class SmokeTest {
             device.pressBack()
             SystemClock.sleep(800)
         }
+        // And one more leaves the group of tools.
+        if (group != null) {
+            device.pressBack()
+            SystemClock.sleep(800)
+        }
     }
 
     @Test
@@ -98,8 +108,8 @@ class SmokeTest {
             shoot("1-home")
             ui { vm.newDraft(listOf(Uri.fromFile(video), Uri.fromFile(video))) }
             shoot("2-editor")
-            visit("Filters", "2a-filters")
-            visit("Ratio", "2b-ratio")
+            visit("Filters", "2a-filters", group = "Look")
+            visit("Ratio", "2b-ratio", group = "Frame")
             visit("Text", "2c-text")
             visit("Export", "2d-export-sheet")
             ui {

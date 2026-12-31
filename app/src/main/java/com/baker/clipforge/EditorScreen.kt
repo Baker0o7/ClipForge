@@ -25,6 +25,8 @@ import android.media.MediaMetadataRetriever
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.runtime.saveable.rememberSaveable
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -203,6 +205,9 @@ fun EditorScreen(vm: EditorViewModel) {
         }
     }
     var choosingExport by remember { mutableStateOf(false) }
+    var group by rememberSaveable { mutableStateOf<ToolGroup?>(null) }
+    // Coming back from a clip's own tools starts at the first row again.
+    LaunchedEffect(vm.selectedId) { if (vm.selectedId != null) group = null }
     val haptics = LocalHapticFeedback.current
     fun split() {
         preview.video.pause()
@@ -216,6 +221,7 @@ fun EditorScreen(vm: EditorViewModel) {
         when {
             panel != Panel.NONE -> panel = Panel.NONE
             clip != null -> vm.selectedId = null
+            group != null -> group = null
             else -> vm.closeDraft()
         }
     }
@@ -463,51 +469,78 @@ fun EditorScreen(vm: EditorViewModel) {
 
         // A different toolbar while a clip is selected.
         // Hidden while a panel is open, which gives the video that room back.
-        if (panel == Panel.NONE) key(clip != null) {
+        if (panel == Panel.NONE) key(clip != null, group) {
             val tools = rememberScrollState()
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             // Stays put, so there is always a way back however far the tools are scrolled.
             if (clip != null) Tool(Icons.Rounded.KeyboardArrowDown, "Done") { vm.selectedId = null }
+            else if (group != null) Tool(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { group = null }
             Row(Modifier.weight(1f).scrollFade(tools).horizontalScroll(tools)) {
                 if (clip == null) {
-                    Tool(Icons.Rounded.ContentCut, "Split") { split() }
-                    Tool(Icons.Rounded.AutoFixHigh, "AI", panel == Panel.AI) { toggle(Panel.AI) }
-                    Tool(Icons.Rounded.MovieFilter, "Auto edit") { preview.video.pause(); autoEditing = true }
-                    Tool(Icons.Rounded.TextFields, "Text") { newText() }
-                    Tool(Icons.Rounded.ClosedCaption, "Captions", project.captions.isNotEmpty()) {
-                        preview.video.pause()
-                        captioning = true
-                    }
-                    Tool(Icons.Rounded.MusicNote, "Music", project.music != null) {
-                        if (project.music == null) pickMusic.launch(arrayOf("audio/*")) else toggle(Panel.SOUND)
-                    }
-                    Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Sound", panel == Panel.SOUND) { toggle(Panel.SOUND) }
-                    Tool(Icons.Rounded.FilterVintage, "Filters", panel == Panel.FILTER) { toggle(Panel.FILTER) }
-                    Tool(Icons.Rounded.AutoAwesome, "Effects") {
-                        var end = 0L
-                        val under = project.clips.firstOrNull { end += it.outputMs; preview.positionMs < end }
-                        vm.selectedId = (under ?: project.clips.lastOrNull())?.id
-                        panel = Panel.EFFECTS
-                    }
-                    Tool(Icons.Rounded.Palette, "Grade", !project.grade.isNeutral) { toggle(Panel.GRADE) }
-                    Tool(Icons.Rounded.AddPhotoAlternate, "Sticker") { addSticker() }
-                    Tool(Icons.Rounded.PictureInPicture, "PiP") {
-                        preview.video.pause()
-                        pickPip.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                    }
-                    Tool(Icons.Rounded.Mic, "Voiceover") { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
-                    Tool(Icons.Rounded.GraphicEq, "Beats", panel == Panel.BEATS) { toggle(Panel.BEATS) }
-                    Tool(Icons.Rounded.AspectRatio, "Ratio", panel == Panel.RATIO) { toggle(Panel.RATIO) }
-                    Tool(Icons.Rounded.Tune, "Adjust", panel == Panel.ADJUST) { toggle(Panel.ADJUST) }
-                    Tool(Icons.Rounded.Face, "Reframe") { preview.video.pause(); confirmReframe = true }
-                    Tool(Icons.Rounded.Hd, "Enhance", project.enhance) {
-                        // Turning it on also selects 1080p; the export sheet can still change that.
-                        vm.edit {
-                            val side = if (it.enhance) it.export.shortSide else maxOf(it.export.shortSide, 1080)
-                            it.copy(enhance = !it.enhance, export = it.export.copy(shortSide = side))
+                    // Everyday tools stay in the first row; the rest are one tap further, by what they change.
+                    when (group) {
+                        null -> {
+                            Tool(Icons.Rounded.ContentCut, "Split") { split() }
+                            Tool(Icons.Rounded.MovieFilter, "Auto edit") { preview.video.pause(); autoEditing = true }
+                            Tool(Icons.Rounded.AutoFixHigh, "AI", panel == Panel.AI) { toggle(Panel.AI) }
+                            Tool(Icons.Rounded.TextFields, "Text") { newText() }
+                            Tool(Icons.Rounded.ClosedCaption, "Captions", project.captions.isNotEmpty()) {
+                                preview.video.pause()
+                                captioning = true
+                            }
+                            Tool(
+                                Icons.Rounded.MusicNote, "Audio",
+                                project.music != null || project.voices.isNotEmpty() || project.originalMuted,
+                            ) { group = ToolGroup.AUDIO }
+                            Tool(
+                                Icons.Rounded.FilterVintage, "Look",
+                                project.filter != Filter.NONE || !project.grade.isNeutral || project.enhance || project.fades,
+                            ) { group = ToolGroup.LOOK }
+                            Tool(
+                                Icons.Rounded.AddPhotoAlternate, "Overlay",
+                                project.stickers.isNotEmpty() || project.pips.isNotEmpty(),
+                            ) { group = ToolGroup.OVERLAY }
+                            Tool(Icons.Rounded.AspectRatio, "Frame") { group = ToolGroup.FRAME }
+                        }
+                        ToolGroup.AUDIO -> {
+                            Tool(Icons.Rounded.MusicNote, "Music", project.music != null) {
+                                if (project.music == null) pickMusic.launch(arrayOf("audio/*")) else toggle(Panel.SOUND)
+                            }
+                            Tool(Icons.AutoMirrored.Rounded.VolumeUp, "Sound", panel == Panel.SOUND) { toggle(Panel.SOUND) }
+                            Tool(Icons.Rounded.Mic, "Voiceover") { askMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
+                            Tool(Icons.Rounded.GraphicEq, "Beats", panel == Panel.BEATS) { toggle(Panel.BEATS) }
+                        }
+                        ToolGroup.LOOK -> {
+                            Tool(Icons.Rounded.FilterVintage, "Filters", panel == Panel.FILTER) { toggle(Panel.FILTER) }
+                            Tool(Icons.Rounded.AutoAwesome, "Effects") {
+                                var end = 0L
+                                val under = project.clips.firstOrNull { end += it.outputMs; preview.positionMs < end }
+                                vm.selectedId = (under ?: project.clips.lastOrNull())?.id
+                                panel = Panel.EFFECTS
+                            }
+                            Tool(Icons.Rounded.Palette, "Grade", !project.grade.isNeutral) { toggle(Panel.GRADE) }
+                            Tool(Icons.Rounded.Tune, "Adjust", panel == Panel.ADJUST) { toggle(Panel.ADJUST) }
+                            Tool(Icons.Rounded.Hd, "Enhance", project.enhance) {
+                                // Turning it on also selects 1080p; the export sheet can still change that.
+                                vm.edit {
+                                    val side = if (it.enhance) it.export.shortSide else maxOf(it.export.shortSide, 1080)
+                                    it.copy(enhance = !it.enhance, export = it.export.copy(shortSide = side))
+                                }
+                            }
+                            Tool(Icons.Rounded.Gradient, "Fades", project.fades) { vm.edit { it.copy(fades = !it.fades) } }
+                        }
+                        ToolGroup.OVERLAY -> {
+                            Tool(Icons.Rounded.AddPhotoAlternate, "Sticker") { addSticker() }
+                            Tool(Icons.Rounded.PictureInPicture, "PiP") {
+                                preview.video.pause()
+                                pickPip.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                            }
+                        }
+                        ToolGroup.FRAME -> {
+                            Tool(Icons.Rounded.AspectRatio, "Ratio", panel == Panel.RATIO) { toggle(Panel.RATIO) }
+                            Tool(Icons.Rounded.Face, "Reframe") { preview.video.pause(); confirmReframe = true }
                         }
                     }
-                    Tool(Icons.Rounded.Gradient, "Fades", project.fades) { vm.edit { it.copy(fades = !it.fades) } }
                 } else {
                     Tool(Icons.Rounded.ContentCut, "Split") { split() }
                     Tool(Icons.Rounded.Crop, "Trim", panel == Panel.TRIM) { toggle(Panel.TRIM) }
@@ -590,7 +623,7 @@ fun EditorScreen(vm: EditorViewModel) {
         AlertDialog(
             onDismissRequest = {},
             title = { Text("Stabilizing $percent%") },
-            text = { LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth()) },
+            text = { Progress("stabilize", percent) },
             confirmButton = { TextButton({ vm.cancelStabilizing() }) { Text("Cancel") } },
         )
     }
@@ -616,7 +649,7 @@ fun EditorScreen(vm: EditorViewModel) {
         AlertDialog(
             onDismissRequest = {},
             title = { Text("$stage $percent%") },
-            text = { LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth()) },
+            text = { Progress(stage, percent) },
             confirmButton = { TextButton({ vm.cancelWork() }) { Text("Cancel") } },
         )
     }
@@ -706,10 +739,31 @@ fun EditorScreen(vm: EditorViewModel) {
         AlertDialog(
             onDismissRequest = {},
             title = { Text("Exporting ${vm.progress}%") },
-            text = { LinearProgressIndicator(progress = { vm.progress / 100f }, Modifier.fillMaxWidth()) },
+            text = { Progress(running?.id, vm.progress) },
             confirmButton = { TextButton({ exportHidden = true }) { Text("Keep editing") } },
             dismissButton = { TextButton({ running?.let { vm.cancelExport(it.id) } }) { Text("Cancel") } },
         )
+    }
+}
+
+private enum class ToolGroup { AUDIO, LOOK, OVERLAY, FRAME }
+
+/** A progress bar that says how long is left, once there is enough to judge by. [stage] restarts the estimate. */
+@Composable
+private fun Progress(stage: Any?, percent: Int) {
+    val began = remember(stage) { SystemClock.elapsedRealtime() }
+    val from = remember(stage) { percent }
+    Column {
+        LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth())
+        val spent = SystemClock.elapsedRealtime() - began
+        val done = percent - from
+        if (spent > 4000 && done >= 4 && percent < 100) {
+            val left = spent * (100 - percent) / done / 1000
+            Text(
+                if (left >= 90) "About ${(left + 30) / 60} min left" else "About ${(left / 5 + 1) * 5} s left",
+                Modifier.padding(top = 8.dp), color = Muted, style = MaterialTheme.typography.labelMedium,
+            )
+        }
     }
 }
 
