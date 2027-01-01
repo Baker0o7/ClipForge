@@ -80,7 +80,7 @@ class AiEditTest {
             // Auto edit: talking, with captions.
             ui { vm.newDraft(listOf(pauses)) }
             waitUntil("Import", 1) { vm.project.clips.size == 1 }
-            device.wait(Until.findObject(By.text("AI")), 5000)!!.click()
+            // The toolbar's own button, which needs no panel open first.
             SystemClock.sleep(1200)
             device.wait(Until.findObject(By.text("Auto edit")), 5000)!!.click()
             assertNotNull("No auto edit sheet", device.wait(Until.findObject(By.text("Highlights")), 8000))
