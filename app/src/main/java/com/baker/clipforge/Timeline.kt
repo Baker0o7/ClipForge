@@ -144,7 +144,7 @@ fun Timeline(
                     Row(Modifier.height(FRAME)) {
                         project.clips.forEach { clip ->
                             key(clip.id) {
-                                ClipStrip(clip, clip.id == selectedId) { onSelect(clip.id) }
+                                ClipStrip(clip, clip.id == selectedId, sound = !project.originalMuted && clip.volume > 0) { onSelect(clip.id) }
                             }
                         }
                     }
@@ -244,7 +244,7 @@ private fun Bar(startMs: Long, endMs: Long, label: String, color: Color, onClick
 }
 
 @Composable
-private fun ClipStrip(clip: Clip, selected: Boolean, onClick: () -> Unit) {
+private fun ClipStrip(clip: Clip, selected: Boolean, sound: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
     val width = widthOf(clip.outputMs)
     // Fixed by the video's length, not the zoom, so that pinching does not decode frames again.
@@ -255,6 +255,9 @@ private fun ClipStrip(clip: Clip, selected: Boolean, onClick: () -> Unit) {
             .also { if (it.isNotEmpty()) thumbnails.put(key, it) }
     }
     val images = remember(frames) { frames.map { it.asImageBitmap() } }
+    val loudness by produceState(FloatArray(0), clip.uri, sound) {
+        value = if (sound) peaks(context, clip.uri, clip.sourceMs) else FloatArray(0)
+    }
     val shape = RoundedCornerShape(10.dp)
     Box(
         Modifier.width(width).fillMaxHeight().padding(horizontal = 1.dp).clip(shape).background(Raised)
@@ -280,9 +283,22 @@ private fun ClipStrip(clip: Clip, selected: Boolean, onClick: () -> Unit) {
                 )
             }
         }
+        // The clip's sound along the bottom, so that cuts can be placed in the gaps.
+        if (loudness.isNotEmpty()) Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(20.dp)) {
+            drawRect(Color(0x80000000))
+            val step = 3.dp.toPx()
+            var x = step / 2
+            while (x < size.width) {
+                val source = clip.startMs + ((clip.endMs - clip.startMs) * (x / size.width)).toLong()
+                val level = loudness[(source / PEAK_MS).toInt().coerceIn(0, loudness.size - 1)]
+                val tall = maxOf(1.dp.toPx(), level * (size.height - 2.dp.toPx()))
+                drawLine(Color.White, Offset(x, size.height - tall), Offset(x, size.height), 2.dp.toPx())
+                x += step
+            }
+        }
         Text(
             if (clip.speed == 1f) time(clip.outputMs) else "${time(clip.outputMs)} · ${clip.speed}x",
-            Modifier.align(Alignment.BottomStart).padding(4.dp).clip(RoundedCornerShape(6.dp))
+            Modifier.align(Alignment.TopStart).padding(4.dp).clip(RoundedCornerShape(6.dp))
                 .background(Color(0x99000000)).padding(horizontal = 4.dp),
             style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1,
         )

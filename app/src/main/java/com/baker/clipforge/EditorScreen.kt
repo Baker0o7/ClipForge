@@ -41,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Palette
@@ -424,30 +425,46 @@ fun EditorScreen(vm: EditorViewModel) {
                         TextButton({ vm.edit { it.copy(voices = emptyList()) } }) { Text("Remove voiceover") }
                     }
                 }
-                Panel.AI -> Column(Modifier.height(230.dp).verticalScroll(rememberScrollState())) {
-                    AiRow("Auto captions", "Turns speech into subtitles") {
-                        panel = Panel.NONE
-                        preview.video.pause()
-                        captioning = true
+                // A grid, so that every tool is in view at once.
+                Panel.AI -> Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AiTile(Icons.Rounded.ClosedCaption, "Auto captions", "Speech to subtitles") {
+                            panel = Panel.NONE
+                            preview.video.pause()
+                            captioning = true
+                        }
+                        AiTile(Icons.Rounded.Translate, "Arabic to English", "Captions · 190 MB once") {
+                            panel = Panel.NONE
+                            preview.video.pause()
+                            // The larger model, as the small one is much weaker at Arabic.
+                            vm.generateCaptions(SpeechLanguage.ARABIC, SpeechModel.BETTER, translate = true)
+                        }
                     }
-                    AiRow("Arabic to English", "English captions from Arabic speech. 190 MB download once") {
-                        panel = Panel.NONE
-                        preview.video.pause()
-                        // The larger model, as the small one is much weaker at Arabic.
-                        vm.generateCaptions(SpeechLanguage.ARABIC, SpeechModel.BETTER, translate = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AiTile(Icons.Rounded.Wallpaper, "Change background", "No green screen") {
+                            var end = 0L
+                            val under = project.clips.firstOrNull { end += it.outputMs; preview.positionMs < end }
+                            vm.selectedId = (under ?: project.clips.lastOrNull())?.id
+                            panel = Panel.NONE
+                            preview.video.pause()
+                            greenScreening = true
+                        }
+                        AiTile(Icons.Rounded.RecordVoiceOver, "Clean up speech", "Cuts ums and repeats") {
+                            panel = Panel.NONE
+                            preview.video.pause()
+                            vm.cleanSpeech()
+                        }
                     }
-                    AiRow("Change background", "Cuts out people, no green screen needed") {
-                        var end = 0L
-                        val under = project.clips.firstOrNull { end += it.outputMs; preview.positionMs < end }
-                        vm.selectedId = (under ?: project.clips.lastOrNull())?.id
-                        panel = Panel.NONE
-                        preview.video.pause()
-                        greenScreening = true
-                    }
-                    AiRow("Clean up speech", "Cuts ums and repeated words") {
-                        panel = Panel.NONE
-                        preview.video.pause()
-                        vm.cleanSpeech()
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AiTile(Icons.Rounded.AutoFixHigh, "Auto colour", "Light and colour") {
+                            preview.video.pause()
+                            vm.autoColor()
+                        }
+                        AiTile(Icons.Rounded.Face, "Smart reframe", "Follows the subject") {
+                            panel = Panel.NONE
+                            preview.video.pause()
+                            confirmReframe = true
+                        }
                     }
                     Text("Cut pauses", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
                     ChoiceRow {
@@ -458,15 +475,6 @@ fun EditorScreen(vm: EditorViewModel) {
                                 vm.removePauses(ms)
                             }
                         }
-                    }
-                    AiRow("Auto colour", "Balances light and colour in one tap") {
-                        preview.video.pause()
-                        vm.autoColor()
-                    }
-                    AiRow("Smart reframe", "Keeps the subject centred in a new shape") {
-                        panel = Panel.NONE
-                        preview.video.pause()
-                        confirmReframe = true
                     }
                 }
                 Panel.NONE -> Unit
@@ -984,13 +992,17 @@ private fun Clock(preview: PreviewState, durationMs: Long, modifier: Modifier = 
 }
 
 @Composable
-private fun AiRow(title: String, about: String, onClick: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(Raised)
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)
+private fun RowScope.AiTile(icon: ImageVector, title: String, about: String, onClick: () -> Unit) {
+    Row(
+        Modifier.weight(1f).padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Raised)
+            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.labelLarge)
-        Text(about, color = Muted, style = MaterialTheme.typography.labelMedium)
+        Icon(icon, null, Modifier.size(22.dp), tint = Accent)
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 2)
+            Text(about, color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 2)
+        }
     }
 }
 
