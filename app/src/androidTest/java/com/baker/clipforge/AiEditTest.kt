@@ -143,11 +143,18 @@ class AiEditTest {
             // A punch-in aims at the face.
             ui { vm.newDraft(listOf(person, person)) }
             waitUntil("Import", 1) { vm.project.clips.size == 2 }
-            ui {
-                val aimed = withPunchIns(vm.getApplication(), vm.project.clips, 9f / 16)
-                Log.i("AiEditTest", "punch-in: ${aimed[1].zoom} ${aimed[1].panX} ${aimed[1].panY}")
-                vm.closeDraft()
-            }
+            lateinit var app: android.app.Application
+            lateinit var clips: List<Clip>
+            ui { app = vm.getApplication(); clips = vm.project.clips }
+            // Off the main thread, as the app does it: the face detector refuses to be waited for there.
+            val aimed = withPunchIns(app, clips, 9f / 16)
+            Log.i("AiEditTest", "punch-in: ${aimed[1].zoom} ${aimed[1].panX} ${aimed[1].panY}")
+            // This face is left of the middle and below it.
+            assertTrue("Did not aim at the face", aimed[1].panX < 0f && aimed[1].panY > 0f)
+            val scores = scoreClip(app, clips[0]) {}
+            Log.i("AiEditTest", "face scores=${scores.values.toList()}")
+            assertTrue("The face did not count", scores.values.all { it > 0.5f })
+            ui { vm.closeDraft() }
 
             // Highlights cut to the beat of a click track, then exported.
             ui { vm.newDraft(listOf(speech, pauses, person)) }

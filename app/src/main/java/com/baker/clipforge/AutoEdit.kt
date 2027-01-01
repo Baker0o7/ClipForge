@@ -8,6 +8,7 @@ import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import android.graphics.Color
+import android.util.Log
 import android.media.MediaMetadataRetriever
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -117,7 +118,7 @@ private fun find(finder: FaceDetector, frame: Bitmap): Face? = runCatching {
                 it.smilingProbability?.coerceIn(0f, 1f) ?: 0f, width.toFloat() / frame.height,
             )
         }
-}.getOrNull()
+}.onFailure { Log.w("ClipForge", "Face detection failed", it) }.getOrNull()
 
 /** Up to [count] stretches of [shotMs] that do not overlap, the best first, as offsets into the clip. */
 fun bestShots(scores: Scores, clipMs: Long, shotMs: Long, count: Int): List<LongRange> {
