@@ -1,0 +1,345 @@
+I/AiEditTest( 2439): pauses: [1130, 1320, 1320] message=null
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 2609: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+I/AiEditTest( 2439): talking: [(1130, 1.0), (1320, 1.18), (1320, 1.0)] message=null
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 4495: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+I/AiEditTest( 2439): captioned: Hello everyone! | Welcome to the beach! | Today we are riding | quad bikes on the | sand! message=null
+I/AiEditTest( 2439): cut line: 7098 -> 5808 lines 5 -> 4
+I/AiEditTest( 2439): stumbles cut: [(0, 500), (1500, 2500), (3500, 8000)]
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 5320: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 6107: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+I/AiEditTest( 2439): punch-in: 1.18 -0.8497943 0.77847224
+I/AiEditTest( 2439): face scores=[2.5357168, 2.5349336, 2.535625, 2.5356817]
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 6335: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+I/AiEditTest( 2439): highlights: [2496, 2496, 2496, 2512, 2000] total=12000 message=null
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 12723: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/C2SoftAvcEnc(  460): Unable to set air params = 0x1ad
+E/GnssPsdsDownloader(  510): No Long-Term PSDS servers were specified in the GnssConfiguration
+E/Surface ( 2439): freeAllBuffers: 1 buffers were freed while being dequeued!
+E/Surface ( 2439): getSlotFromBufferLocked: unknown buffer: 0x0
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+I/AiEditTest( 2439): highlights export: DONE 720×1280 H.264
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 13168: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/native  ( 2439): E0000 00:00:1798846310.232003   14117 proto_data_store.cc:36] Could not open file /data/user/0/com.baker.clipforge/files/com.google.mlkit.acceleration/com.google.perception.acceleration_analytics_storage_v2.: No such file or directory
+I/AiEditTest( 2439): cinematic: [2000, 6498] message=null
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 14208: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+I/AiEditTest( 2439): curves=[[0.0, 0.2802005, 0.5484486, 0.8123632, 1.0], [0.0, 0.24708185, 0.4941637, 0.7412455, 0.9883274], [0.0, 0.25286555, 0.5057311, 0.75859666, 1.0], [0.0, 0.24374203, 0.48748407, 0.7312261, 0.97496814]] message=null
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 14480: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/C2SoftAvcEnc(  460): Unable to set air params = 0x1ad
+E/Surface ( 2439): freeAllBuffers: 1 buffers were freed while being dequeued!
+E/Surface ( 2439): getSlotFromBufferLocked: unknown buffer: 0x0
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 14583: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/C2SoftAvcEnc(  460): Unable to set air params = 0x1ad
+E/Surface ( 2439): freeAllBuffers: 1 buffers were freed while being dequeued!
+E/Surface ( 2439): getSlotFromBufferLocked: unknown buffer: 0x0
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+I/AiEditTest( 2439): wall=ffff0000 face=ffd6b294
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 14780: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/TaskPersister(  510): File error accessing recents directory (directory doesn't exist?).
+I/AiTest  ( 2439): captions took 10s message=null
+I/AiTest  ( 2439): captions: 30-1710 Hello everyone! | 1710-3000 Welcome to the beach! | 3500-4480 Today we are riding | 4480-5790 quad bikes on the | 5790-6500 sand!
+I/AiTest  ( 2439): after cut: 500 Today we are riding | 1480 quad bikes on the | 2790 sand!
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 14855: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/C2SoftAvcEnc(  460): Unable to set air params = 0x1ad
+E/Surface ( 2439): freeAllBuffers: 1 buffers were freed while being dequeued!
+E/Surface ( 2439): getSlotFromBufferLocked: unknown buffer: 0x0
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 15125: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/WifiStaIfaceAidlImpl(  510): installApfPacketFilter failed with service-specific exception: android.os.ServiceSpecificException:  (code 4)
+I/AiTest  ( 2439): arabic: أحب بابا كم في | أشياء بي. | أليا أمك أتراجات لأرامال.
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 15888: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/C2SoftAvcEnc(  460): Unable to set air params = 0x1ad
+E/Surface ( 2439): freeAllBuffers: 1 buffers were freed while being dequeued!
+E/Surface ( 2439): getSlotFromBufferLocked: unknown buffer: 0x0
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 16144: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+I/AiTest  ( 2439): translated: 0-2000 and the others will | 2000-3000 be happy. | 3000-5370 I will be happy | 5370-7000 and happy.
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 16857: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 16899: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/C2SoftAvcEnc(  460): Unable to set air params = 0x1ad
+E/Surface ( 2439): freeAllBuffers: 1 buffers were freed while being dequeued!
+E/Surface ( 2439): getSlotFromBufferLocked: unknown buffer: 0x0
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+I/ClipForge( 2439): Reframed 1 clips, 30 checks saw a face
+I/AiTest  ( 2439): reframe message=null ratio=TALL
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 17160: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/TaskPersister(  510): File error accessing recents directory (directory doesn't exist?).
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 17211: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/C2SoftAvcEnc(  460): Unable to set air params = 0x1ad
+E/Surface ( 2439): freeAllBuffers: 1 buffers were freed while being dequeued!
+E/Surface ( 2439): getSlotFromBufferLocked: unknown buffer: 0x0
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 17369: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/C2SoftAvcEnc(  460): Unable to set air params = 0x1ad
+E/Surface ( 2439): freeAllBuffers: 1 buffers were freed while being dequeued!
+E/Surface ( 2439): getSlotFromBufferLocked: unknown buffer: 0x0
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+E/MediaCodec( 2439): Released by resource manager
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 23089: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+I/ProTest ( 2439): beats=41 tempo=121 first=[32, 496, 992, 1488, 2000, 2496]
+I/ProTest ( 2439): synced=[1488, 1504, 1504]
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 23207: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 23607: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/C2SoftAvcEnc(  460): Unable to set air params = 0x1ad
+E/Surface ( 2439): freeAllBuffers: 1 buffers were freed while being dequeued!
+E/Surface ( 2439): getSlotFromBufferLocked: unknown buffer: 0x3833202c3733202c
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+I/ProTest ( 2439): transitions: DONE 720×1280 H.264
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 23958: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/WifiStaIfaceAidlImpl(  510): installApfPacketFilter failed with service-specific exception: android.os.ServiceSpecificException:  (code 4)
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 23984: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/ExoPlayerImplInternal( 2439): Playback error
+E/ExoPlayerImplInternal( 2439):   androidx.media3.exoplayer.ExoPlaybackException: MediaCodecVideoRenderer error, index=0, format=Format(1, null, video/mp4, video/avc, avc1.64001F, 3161552, und, [720, 1280, 30.0, ColorInfo(Unset color space, Unset color range, Unset color transfer, false, 8bit Luma, 8bit Chroma)], [-1, -1]), format_supported=YES
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.BaseRenderer.createRendererException(BaseRenderer.java:545)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.BaseRenderer.createRendererException(BaseRenderer.java:514)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.access$1600(MediaCodecVideoRenderer.java:121)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.video.MediaCodecVideoRenderer$1.onError(MediaCodecVideoRenderer.java:920)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper$InputVideoSink.lambda$onError$1$androidx-media3-exoplayer-video-PlaybackVideoGraphWrapper$InputVideoSink(PlaybackVideoGraphWrapper.java:1041)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper$InputVideoSink$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+E/ExoPlayerImplInternal( 2439):       at com.google.common.util.concurrent.DirectExecutor.execute(DirectExecutor.java:31)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper$InputVideoSink.onError(PlaybackVideoGraphWrapper.java:1039)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper.onError(PlaybackVideoGraphWrapper.java:486)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.effect.SingleInputVideoGraph$1.lambda$onError$3$androidx-media3-effect-SingleInputVideoGraph$1(SingleInputVideoGraph.java:181)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.effect.SingleInputVideoGraph$1$$ExternalSyntheticLambda3.run(D8$$SyntheticClass:0)
+E/ExoPlayerImplInternal( 2439):       at android.os.Handler.handleCallback(Handler.java:958)
+E/ExoPlayerImplInternal( 2439):       at android.os.Handler.dispatchMessage(Handler.java:99)
+E/ExoPlayerImplInternal( 2439):       at android.os.Looper.loopOnce(Looper.java:205)
+E/ExoPlayerImplInternal( 2439):       at android.os.Looper.loop(Looper.java:294)
+E/ExoPlayerImplInternal( 2439):       at android.os.HandlerThread.run(HandlerThread.java:67)
+E/ExoPlayerImplInternal( 2439):   Caused by: androidx.media3.exoplayer.video.VideoSink$VideoSinkException: androidx.media3.common.VideoFrameProcessingException: java.util.concurrent.TimeoutException
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper$InputVideoSink.lambda$onError$1$androidx-media3-exoplayer-video-PlaybackVideoGraphWrapper$InputVideoSink(PlaybackVideoGraphWrapper.java:1043)
+E/ExoPlayerImplInternal( 2439):       ... 11 more
+E/ExoPlayerImplInternal( 2439):   Caused by: androidx.media3.common.VideoFrameProcessingException: java.util.concurrent.TimeoutException
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.effect.VideoFrameProcessingTaskExecutor.handleException(VideoFrameProcessingTaskExecutor.java:306)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.effect.VideoFrameProcessingTaskExecutor.invoke(VideoFrameProcessingTaskExecutor.java:160)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.effect.DefaultVideoFrameProcessor.flush(DefaultVideoFrameProcessor.java:858)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.effect.SingleInputVideoGraph.flush(SingleInputVideoGraph.java:294)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper$InputVideoSink.flush(PlaybackVideoGraphWrapper.java:765)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.onPositionReset(MediaCodecVideoRenderer.java:999)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.BaseRenderer.resetPosition(BaseRenderer.java:229)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.BaseRenderer.resetPosition(BaseRenderer.java:222)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.RendererHolder.resetPosition(RendererHolder.java:686)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.ExoPlayerImplInternal.resetRendererPosition(ExoPlayerImplInternal.java:1773)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.ExoPlayerImplInternal.seekToPeriodPosition(ExoPlayerImplInternal.java:1752)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.ExoPlayerImplInternal.seekToPeriodPosition(ExoPlayerImplInternal.java:1689)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.ExoPlayerImplInternal.seekToInternal(ExoPlayerImplInternal.java:1638)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:700)
+E/ExoPlayerImplInternal( 2439):       at android.os.Handler.dispatchMessage(Handler.java:102)
+E/ExoPlayerImplInternal( 2439):       ... 3 more
+E/ExoPlayerImplInternal( 2439):   Caused by: java.util.concurrent.TimeoutException
+E/ExoPlayerImplInternal( 2439):       at java.util.concurrent.FutureTask.get(FutureTask.java:204)
+E/ExoPlayerImplInternal( 2439):       at androidx.media3.effect.VideoFrameProcessingTaskExecutor.invoke(VideoFrameProcessingTaskExecutor.java:158)
+E/ExoPlayerImplInternal( 2439):       ... 16 more
+E/BufferQueueProducer( 2439): [SurfaceTexture-1-2439-42](id:98700000088,api:3,p:2439,c:2439) dequeueBuffer: BufferQueue has been abandoned
+E/C2GoldfishAvcDec(  340): fetchGraphicBlock for Output failed with status 22
+E/MediaCodec( 2439): Codec reported err 0xe/14 (Unknown error -14), actionCode 0, while in state 6/STARTED
+E/BufferQueueProducer( 2439): [SurfaceTexture-1-2439-42](id:98700000088,api:3,p:2439,c:2439) cancelBuffer: BufferQueue has been abandoned
+E/BufferQueueProducer( 2439): [SurfaceTexture-1-2439-42](id:98700000088,api:3,p:2439,c:2439) cancelBuffer: BufferQueue has been abandoned
+E/BufferQueueProducer( 2439): [SurfaceTexture-1-2439-42](id:98700000088,api:3,p:2439,c:2439) cancelBuffer: BufferQueue has been abandoned
+E/BufferQueueProducer( 2439): [SurfaceTexture-1-2439-42](id:98700000088,api:3,p:2439,c:2439) cancelBuffer: BufferQueue has been abandoned
+E/BufferQueueProducer( 2439): [SurfaceTexture-1-2439-42](id:98700000088,api:3,p:2439,c:2439) cancelBuffer: BufferQueue has been abandoned
+E/BufferQueueProducer( 2439): [SurfaceTexture-1-2439-42](id:98700000088,api:3,p:2439,c:2439) cancelBuffer: BufferQueue has been abandoned
+E/BufferQueueProducer( 2439): [SurfaceTexture-1-2439-42](id:98700000088,api:3,p:2439,c:2439) cancelBuffer: BufferQueue has been abandoned
+E/BufferQueueProducer( 2439): [SurfaceTexture-1-2439-42](id:98700000088,api:3,p:2439,c:2439) cancelBuffer: BufferQueue has been abandoned
+E/BufferQueueProducer( 2439): [SurfaceTexture-1-2439-42](id:98700000088,api:3,p:2439,c:2439) cancelBuffer: BufferQueue has been abandoned
+E/BufferQueueProducer( 2439): [SurfaceTexture-1-2439-42](id:98700000088,api:3,p:2439,c:2439) cancelBuffer: BufferQueue has been abandoned
+E/MediaCodec( 2439): Invalid to call at Released state; only valid in executing state
+E/AMessage( 2439): trying to post a duplicate reply
+E/ClipForge( 2439): Preview failed
+E/ClipForge( 2439): androidx.media3.exoplayer.ExoPlaybackException: MediaCodecVideoRenderer error, index=0, format=Format(1, null, video/mp4, video/avc, avc1.64001F, 3161552, und, [720, 1280, 30.0, ColorInfo(Unset color space, Unset color range, Unset color transfer, false, 8bit Luma, 8bit Chroma)], [-1, -1]), format_supported=YES
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.BaseRenderer.createRendererException(BaseRenderer.java:545)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.BaseRenderer.createRendererException(BaseRenderer.java:514)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.access$1600(MediaCodecVideoRenderer.java:121)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer$1.onError(MediaCodecVideoRenderer.java:920)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper$InputVideoSink.lambda$onError$1$androidx-media3-exoplayer-video-PlaybackVideoGraphWrapper$InputVideoSink(PlaybackVideoGraphWrapper.java:1041)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper$InputVideoSink$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+E/ClipForge( 2439): 	at com.google.common.util.concurrent.DirectExecutor.execute(DirectExecutor.java:31)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper$InputVideoSink.onError(PlaybackVideoGraphWrapper.java:1039)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper.onError(PlaybackVideoGraphWrapper.java:486)
+E/ClipForge( 2439): 	at androidx.media3.effect.SingleInputVideoGraph$1.lambda$onError$3$androidx-media3-effect-SingleInputVideoGraph$1(SingleInputVideoGraph.java:181)
+E/ClipForge( 2439): 	at androidx.media3.effect.SingleInputVideoGraph$1$$ExternalSyntheticLambda3.run(D8$$SyntheticClass:0)
+E/ClipForge( 2439): 	at android.os.Handler.handleCallback(Handler.java:958)
+E/ClipForge( 2439): 	at android.os.Handler.dispatchMessage(Handler.java:99)
+E/ClipForge( 2439): 	at android.os.Looper.loopOnce(Looper.java:205)
+E/ClipForge( 2439): 	at android.os.Looper.loop(Looper.java:294)
+E/ClipForge( 2439): 	at android.os.HandlerThread.run(HandlerThread.java:67)
+E/ClipForge( 2439): Caused by: androidx.media3.exoplayer.video.VideoSink$VideoSinkException: androidx.media3.common.VideoFrameProcessingException: java.util.concurrent.TimeoutException
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper$InputVideoSink.lambda$onError$1$androidx-media3-exoplayer-video-PlaybackVideoGraphWrapper$InputVideoSink(PlaybackVideoGraphWrapper.java:1043)
+E/ClipForge( 2439): 	... 11 more
+E/ClipForge( 2439): Caused by: androidx.media3.common.VideoFrameProcessingException: java.util.concurrent.TimeoutException
+E/ClipForge( 2439): 	at androidx.media3.effect.VideoFrameProcessingTaskExecutor.handleException(VideoFrameProcessingTaskExecutor.java:306)
+E/ClipForge( 2439): 	at androidx.media3.effect.VideoFrameProcessingTaskExecutor.invoke(VideoFrameProcessingTaskExecutor.java:160)
+E/ClipForge( 2439): 	at androidx.media3.effect.DefaultVideoFrameProcessor.flush(DefaultVideoFrameProcessor.java:858)
+E/ClipForge( 2439): 	at androidx.media3.effect.SingleInputVideoGraph.flush(SingleInputVideoGraph.java:294)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper$InputVideoSink.flush(PlaybackVideoGraphWrapper.java:765)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.onPositionReset(MediaCodecVideoRenderer.java:999)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.BaseRenderer.resetPosition(BaseRenderer.java:229)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.BaseRenderer.resetPosition(BaseRenderer.java:222)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.RendererHolder.resetPosition(RendererHolder.java:686)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.ExoPlayerImplInternal.resetRendererPosition(ExoPlayerImplInternal.java:1773)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.ExoPlayerImplInternal.seekToPeriodPosition(ExoPlayerImplInternal.java:1752)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.ExoPlayerImplInternal.seekToPeriodPosition(ExoPlayerImplInternal.java:1689)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.ExoPlayerImplInternal.seekToInternal(ExoPlayerImplInternal.java:1638)
+E/ClipForge( 2439): 	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:700)
+E/ClipForge( 2439): 	at android.os.Handler.dispatchMessage(Handler.java:102)
+E/ClipForge( 2439): 	... 3 more
+E/ClipForge( 2439): Caused by: java.util.concurrent.TimeoutException
+E/ClipForge( 2439): 	at java.util.concurrent.FutureTask.get(FutureTask.java:204)
+E/ClipForge( 2439): 	at androidx.media3.effect.VideoFrameProcessingTaskExecutor.invoke(VideoFrameProcessingTaskExecutor.java:158)
+E/ClipForge( 2439): 	... 16 more
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+E/ClipForge( 2439): Export failed
+E/ClipForge( 2439): androidx.media3.transformer.ExportException: Codec exception: CodecInfo{type=VideoEncoder, configurationFormat=Format(null, null, null, video/hevc, avc1.64001F, -1, null, [2560, 1440, 30.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, NA, NA)], [-1, -1]), name=null}
+E/ClipForge( 2439): 	at androidx.media3.transformer.DefaultEncoderFactory.createExportException(DefaultEncoderFactory.java:893)
+E/ClipForge( 2439): 	at androidx.media3.transformer.DefaultEncoderFactory.createForVideoEncoding(DefaultEncoderFactory.java:297)
+E/ClipForge( 2439): 	at androidx.media3.transformer.DefaultEncoderFactory.createForVideoEncoding(DefaultEncoderFactory.java:54)
+E/ClipForge( 2439): 	at androidx.media3.transformer.CapturingEncoderFactory.createForVideoEncoding(CapturingEncoderFactory.java:44)
+E/ClipForge( 2439): 	at androidx.media3.transformer.VideoSampleExporter$EncoderWrapper.getSurfaceInfo(VideoSampleExporter.java:367)
+E/ClipForge( 2439): 	at androidx.media3.transformer.VideoSampleExporter$VideoGraphWrapper.onOutputSizeChanged(VideoSampleExporter.java:582)
+E/ClipForge( 2439): 	at androidx.media3.effect.SingleInputVideoGraph$1.lambda$onOutputSizeChanged$0$androidx-media3-effect-SingleInputVideoGraph$1(SingleInputVideoGraph.java:157)
+E/ClipForge( 2439): 	at androidx.media3.effect.SingleInputVideoGraph$1$$ExternalSyntheticLambda1.run(D8$$SyntheticClass:0)
+E/ClipForge( 2439): 	at com.google.common.util.concurrent.DirectExecutor.execute(DirectExecutor.java:31)
+E/ClipForge( 2439): 	at androidx.media3.effect.SingleInputVideoGraph$1.onOutputSizeChanged(SingleInputVideoGraph.java:157)
+E/ClipForge( 2439): 	at androidx.media3.effect.FinalShaderProgramWrapper.lambda$ensureConfigured$7$androidx-media3-effect-FinalShaderProgramWrapper(FinalShaderProgramWrapper.java:544)
+E/ClipForge( 2439): 	at androidx.media3.effect.FinalShaderProgramWrapper$$ExternalSyntheticLambda1.run(D8$$SyntheticClass:0)
+E/ClipForge( 2439): 	at com.google.common.util.concurrent.DirectExecutor.execute(DirectExecutor.java:31)
+E/ClipForge( 2439): 	at androidx.media3.effect.FinalShaderProgramWrapper.ensureConfigured(FinalShaderProgramWrapper.java:542)
+E/ClipForge( 2439): 	at androidx.media3.effect.FinalShaderProgramWrapper.renderFrame(FinalShaderProgramWrapper.java:453)
+E/ClipForge( 2439): 	at androidx.media3.effect.FinalShaderProgramWrapper.queueInputFrame(FinalShaderProgramWrapper.java:233)
+E/ClipForge( 2439): 	at androidx.media3.effect.FrameConsumptionManager.lambda$queueInputFrame$1$androidx-media3-effect-FrameConsumptionManager(FrameConsumptionManager.java:93)
+E/ClipForge( 2439): 	at androidx.media3.effect.FrameConsumptionManager$$ExternalSyntheticLambda1.run(D8$$SyntheticClass:0)
+E/ClipForge( 2439): 	at androidx.media3.effect.VideoFrameProcessingTaskExecutor.lambda$wrapTaskAndSubmitToExecutorService$3$androidx-media3-effect-VideoFrameProcessingTaskExecutor(VideoFrameProcessingTaskExecutor.java:290)
+E/ClipForge( 2439): 	at androidx.media3.effect.VideoFrameProcessingTaskExecutor$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+E/ClipForge( 2439): 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+E/ClipForge( 2439): 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+E/ClipForge( 2439): 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+E/ClipForge( 2439): 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+E/ClipForge( 2439): 	at java.lang.Thread.run(Thread.java:1012)
+E/ClipForge( 2439): Caused by: java.lang.IllegalArgumentException: The requested video encoding format is not supported.
+E/ClipForge( 2439): 	... 25 more
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 24010: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/C2SoftAvcEnc(  460): Unable to set air params = 0x1ad
+E/Surface ( 2439): freeAllBuffers: 1 buffers were freed while being dequeued!
+E/Surface ( 2439): getSlotFromBufferLocked: unknown buffer: 0x0
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 24129: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/C2SoftAvcEnc(  460): Unable to set air params = 0x1ad
+E/Surface ( 2439): freeAllBuffers: 1 buffers were freed while being dequeued!
+E/Surface ( 2439): getSlotFromBufferLocked: unknown buffer: 0x0
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+I/ProTest ( 2439): queued0: DONE 1080×1920 H.264 · this phone could not do H.265
+I/ProTest ( 2439): queued1: DONE 640×800 H.264
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 24315: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/TaskPersister(  510): File error accessing recents directory (directory doesn't exist?).
+I/SmokeTest( 2439): scroll forward=true bar=true moved=true
+I/SmokeTest( 2439): toolbar shows [Text, Captions, Audio, Look, Overlay, Frame]
+I/SmokeTest( 2439): scroll forward=true bar=true moved=true
+I/SmokeTest( 2439): toolbar shows [Text, Captions, Audio, Look, Overlay, Frame]
+E/FrameTracker( 2439): force finish cuj, time out: J<IME_INSETS_ANIMATION::0@1@com.baker.clipforge>
+E/FrameTracker( 2439): force finish cuj, time out: J<IME_INSETS_ANIMATION::1@1@com.baker.clipforge>
+I/SmokeTest( 2439): scroll forward=true bar=true moved=true
+I/SmokeTest( 2439): toolbar shows [Done, Transition, Zoom, Voice FX, Volume, Effects]
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 24408: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/C2SoftAvcEnc(  460): Unable to set air params = 0x1ad
+E/Surface ( 2439): freeAllBuffers: 1 buffers were freed while being dequeued!
+E/Surface ( 2439): getSlotFromBufferLocked: unknown buffer: 0x0
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+I/SmokeTest( 2439): freeze message=null
+I/SmokeTest( 2439): scroll forward=true bar=true moved=true
+I/SmokeTest( 2439): toolbar shows [Done, Transition, Zoom, Voice FX, Volume, Effects]
+E/GnssPsdsDownloader(  510): No Long-Term PSDS servers were specified in the GnssConfiguration
+E/ClipForge( 2439): Speech failed
+E/ClipForge( 2439): java.lang.IllegalStateException: This phone has no text-to-speech voice
+E/ClipForge( 2439): 	at com.baker.clipforge.Speaker$speak$2.invokeSuspend(Speaker.kt:21)
+E/ClipForge( 2439): 	at com.baker.clipforge.Speaker$speak$2.invoke(Unknown Source:8)
+E/ClipForge( 2439): 	at com.baker.clipforge.Speaker$speak$2.invoke(Unknown Source:4)
+E/ClipForge( 2439): 	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturnIgnoreTimeout(Undispatched.kt:89)
+E/ClipForge( 2439): 	at kotlinx.coroutines.TimeoutKt.setupTimeout(Timeout.kt:151)
+E/ClipForge( 2439): 	at kotlinx.coroutines.TimeoutKt.withTimeout(Timeout.kt:46)
+E/ClipForge( 2439): 	at com.baker.clipforge.Speaker.speak(Speaker.kt:20)
+E/ClipForge( 2439): 	at com.baker.clipforge.EditorViewModel$speak$1.invokeSuspend(EditorViewModel.kt:446)
+E/ClipForge( 2439): 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+E/ClipForge( 2439): 	at kotlinx.coroutines.internal.DispatchedContinuationKt.resumeCancellableWith(DispatchedContinuation.kt:367)
+E/ClipForge( 2439): 	at kotlinx.coroutines.intrinsics.CancellableKt.startCoroutineCancellable(Cancellable.kt:30)
+E/ClipForge( 2439): 	at kotlinx.coroutines.intrinsics.CancellableKt.startCoroutineCancellable$default(Cancellable.kt:25)
+E/ClipForge( 2439): 	at kotlinx.coroutines.CoroutineStart.invoke(CoroutineStart.kt:110)
+E/ClipForge( 2439): 	at kotlinx.coroutines.AbstractCoroutine.start(AbstractCoroutine.kt:126)
+E/ClipForge( 2439): 	at kotlinx.coroutines.BuildersKt__Builders_commonKt.launch(Builders.common.kt:56)
+E/ClipForge( 2439): 	at kotlinx.coroutines.BuildersKt.launch(Unknown Source:1)
+E/ClipForge( 2439): 	at kotlinx.coroutines.BuildersKt__Builders_commonKt.launch$default(Builders.common.kt:47)
+E/ClipForge( 2439): 	at kotlinx.coroutines.BuildersKt.launch$default(Unknown Source:1)
+E/ClipForge( 2439): 	at com.baker.clipforge.EditorViewModel.speak(EditorViewModel.kt:444)
+E/ClipForge( 2439): 	at com.baker.clipforge.SmokeTest.editAndExport$lambda$44$lambda$25(SmokeTest.kt:153)
+E/ClipForge( 2439): 	at com.baker.clipforge.SmokeTest.$r8$lambda$HgNEojoFeHTKxx8UQ_Vb_EgM_Ik(Unknown Source:0)
+E/ClipForge( 2439): 	at com.baker.clipforge.SmokeTest$$ExternalSyntheticLambda28.invoke(D8$$SyntheticClass:0)
+E/ClipForge( 2439): 	at com.baker.clipforge.SmokeTest.editAndExport$lambda$44$ui$lambda$8(SmokeTest.kt:105)
+E/ClipForge( 2439): 	at com.baker.clipforge.SmokeTest.$r8$lambda$RA7joL7kQOG2LOYL4FlWO3jn2mo(Unknown Source:0)
+E/ClipForge( 2439): 	at com.baker.clipforge.SmokeTest$$ExternalSyntheticLambda22.perform(D8$$SyntheticClass:0)
+E/ClipForge( 2439): 	at androidx.test.core.app.ActivityScenario.lambda$onActivity$2$androidx-test-core-app-ActivityScenario(ActivityScenario.java:794)
+E/ClipForge( 2439): 	at androidx.test.core.app.ActivityScenario$$ExternalSyntheticLambda2.run(D8$$SyntheticClass:0)
+E/ClipForge( 2439): 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:487)
+E/ClipForge( 2439): 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+E/ClipForge( 2439): 	at android.app.Instrumentation$SyncRunnable.run(Instrumentation.java:2420)
+E/ClipForge( 2439): 	at android.os.Handler.handleCallback(Handler.java:958)
+E/ClipForge( 2439): 	at android.os.Handler.dispatchMessage(Handler.java:99)
+E/ClipForge( 2439): 	at android.os.Looper.loopOnce(Looper.java:205)
+E/ClipForge( 2439): 	at android.os.Looper.loop(Looper.java:294)
+E/ClipForge( 2439): 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+E/ClipForge( 2439): 	at java.lang.reflect.Method.invoke(Native Method)
+E/ClipForge( 2439): 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+E/ClipForge( 2439): 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+I/SmokeTest( 2439): speech takes=0 message=null
+I/SmokeTest( 2439): scroll forward=true bar=true moved=true
+I/SmokeTest( 2439): toolbar shows [Done, Transition, Zoom, Voice FX, Volume, Effects]
+I/SmokeTest( 2439): scroll forward=true bar=true moved=true
+I/SmokeTest( 2439): toolbar shows [Done, Transition, Zoom, Voice FX, Volume, Effects]
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 25454: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/C2SoftAvcEnc(  460): Unable to set air params = 0x1ad
+E/Surface ( 2439): freeAllBuffers: 1 buffers were freed while being dequeued!
+E/Surface ( 2439): getSlotFromBufferLocked: unknown buffer: 0x0
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+E/MPEG4Writer( 2439): Stop() called but track is not started or stopped
+I/SmokeTest( 2439): export message=null uri=content://media/external/video/media/1000000026
+E/EGL_emulation( 2439): eglQueryContext 32c0  EGL_BAD_ATTRIBUTE
+E/EGL_emulation( 2439): tid 1150: eglQueryContext(2146): error 0x3004 (EGL_BAD_ATTRIBUTE)
+E/TaskPersister(  510): File error accessing recents directory (directory doesn't exist?).
+E/TaskPersister(  510): File error accessing recents directory (directory doesn't exist?).
+E/ActivityManager(  510): Unable to freeze binder for 2439: -11
+E/BpTransactionCompletedListener(  391): Failed to transact (-32)
+E/BpTransactionCompletedListener(  391): Failed to transact (-32)
