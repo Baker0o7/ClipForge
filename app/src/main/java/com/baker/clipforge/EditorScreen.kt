@@ -425,26 +425,16 @@ fun EditorScreen(vm: EditorViewModel) {
                     }
                 }
                 Panel.AI -> Column(Modifier.height(230.dp).verticalScroll(rememberScrollState())) {
-                    AiRow("Auto edit", "A finished cut in one tap: talking, highlights or cinematic") {
+                    AiRow("Auto captions", "Turns speech into subtitles") {
                         panel = Panel.NONE
                         preview.video.pause()
-                        autoEditing = true
+                        captioning = true
                     }
                     AiRow("Arabic to English", "English captions from Arabic speech. 190 MB download once") {
                         panel = Panel.NONE
                         preview.video.pause()
                         // The larger model, as the small one is much weaker at Arabic.
                         vm.generateCaptions(SpeechLanguage.ARABIC, SpeechModel.BETTER, translate = true)
-                    }
-                    AiRow("Clean up speech", "Cuts ums and repeated words") {
-                        panel = Panel.NONE
-                        preview.video.pause()
-                        vm.cleanSpeech()
-                    }
-                    AiRow("Auto captions", "Turns speech into subtitles") {
-                        panel = Panel.NONE
-                        preview.video.pause()
-                        captioning = true
                     }
                     AiRow("Change background", "Cuts out people, no green screen needed") {
                         var end = 0L
@@ -453,6 +443,11 @@ fun EditorScreen(vm: EditorViewModel) {
                         panel = Panel.NONE
                         preview.video.pause()
                         greenScreening = true
+                    }
+                    AiRow("Clean up speech", "Cuts ums and repeated words") {
+                        panel = Panel.NONE
+                        preview.video.pause()
+                        vm.cleanSpeech()
                     }
                     Text("Cut pauses", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
                     ChoiceRow {
