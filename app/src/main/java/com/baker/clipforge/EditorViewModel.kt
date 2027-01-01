@@ -465,21 +465,22 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun generateCaptions(language: SpeechLanguage, model: SpeechModel) {
+    fun generateCaptions(language: SpeechLanguage, model: SpeechModel, translate: Boolean = false) {
         if (working != null) return
         val draft = draftId
         val from = project
         working = "Getting ready" to 0
         thinking = viewModelScope.launch {
             try {
-                val words = transcriber.words(from, model, language) { stage, percent -> working = stage to percent }
+                val words = transcriber.words(from, model, language, translate) { stage, percent -> working = stage to percent }
                 if (draftId != draft) return@launch
                 if (words.isEmpty()) {
                     message = "No speech was found"
                 } else {
                     val lines = toCaptions(words, ::newId)
                     edit { it.copy(captions = lines) }
-                    message = "${lines.size} caption lines added"
+                    message = if (translate) "${lines.size} English caption lines added. Undo to compare."
+                    else "${lines.size} caption lines added"
                 }
             } catch (e: CancellationException) {
                 throw e

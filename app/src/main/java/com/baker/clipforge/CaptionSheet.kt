@@ -54,6 +54,7 @@ fun CaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit, onSeek: (Long) -> U
     var model by remember {
         mutableStateOf(SpeechModel.entries.find { it.name == saved.getString("model", null) } ?: SpeechModel.FAST)
     }
+    var translate by remember { mutableStateOf(saved.getBoolean("translate", false)) }
     // Wording being typed; written into the project when the sheet closes.
     val typed = remember { mutableStateMapOf<Long, String>() }
     fun apply() {
@@ -83,6 +84,13 @@ fun CaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit, onSeek: (Long) -> U
         Row {
             SpeechModel.entries.forEach { Pill(it.label, it == model) { model = it } }
         }
+        if (language != SpeechLanguage.ENGLISH) Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Translate to English", Modifier.weight(1f))
+            Switch(translate, {
+                translate = it
+                if (it) model = SpeechModel.BETTER
+            })
+        }
         Text(
             "Speech is recognised on your phone. The model downloads once. Better is recommended for Arabic.",
             color = Muted, style = MaterialTheme.typography.labelMedium,
@@ -98,9 +106,14 @@ fun CaptionSheet(vm: EditorViewModel, onDismiss: () -> Unit, onSeek: (Long) -> U
             if (project.captions.isEmpty()) {
                 item {
                     Choices()
-                    GradientButton("Generate captions", Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                        saved.edit().putString("language", language.name).putString("model", model.name).apply()
-                        vm.generateCaptions(language, model)
+                    val english = translate && language != SpeechLanguage.ENGLISH
+                    GradientButton(
+                        if (english) "Generate English captions" else "Generate captions",
+                        Modifier.fillMaxWidth().padding(top = 16.dp),
+                    ) {
+                        saved.edit().putString("language", language.name).putString("model", model.name)
+                            .putBoolean("translate", translate).apply()
+                        vm.generateCaptions(language, model, english)
                         onDismiss()
                     }
                 }

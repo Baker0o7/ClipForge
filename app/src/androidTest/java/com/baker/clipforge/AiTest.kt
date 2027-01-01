@@ -118,6 +118,17 @@ class AiTest {
             }
             ui { vm.closeDraft() }
 
+            // The same Arabic, as English captions. What it says is reported, for a person to judge.
+            ui { vm.newDraft(listOf(arabic)) }
+            waitUntil("Import", 1) { vm.project.clips.isNotEmpty() }
+            ui { vm.generateCaptions(SpeechLanguage.ARABIC, SpeechModel.BETTER, translate = true) }
+            waitUntil("Translation", 25) { vm.working == null }
+            var english = ""
+            ui { english = vm.project.captions.joinToString(" | ") { "${it.startMs}-${it.endMs} ${it.text}" } }
+            Log.i("AiTest", "translated: $english")
+            assertTrue("No English text: $english", english.any { it in 'a'..'z' } && english.none { it in '\u0600'..'\u06FF' })
+            ui { vm.closeDraft() }
+
             ui { vm.newDraft(listOf(face)) }
             waitUntil("Import", 1) { vm.project.clips.isNotEmpty() }
             var original: Uri? = null

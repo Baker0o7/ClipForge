@@ -23,7 +23,7 @@ object Whisper {
     external fun free(handle: Long)
     external fun progress(): Int
     external fun cancel()
-    external fun transcribe(handle: Long, audio: FloatArray, language: String, threads: Int): ByteArray?
+    external fun transcribe(handle: Long, audio: FloatArray, language: String, translate: Boolean, threads: Int): ByteArray?
 }
 
 enum class SpeechModel(val label: String, val file: String) {
@@ -59,6 +59,18 @@ private fun pieces(p: Project): List<Piece> {
     return fromClips + fromVoices
 }
 
+/** A phrase as words that share its time by their length. */
+fun spread(phrase: String, fromMs: Long, toMs: Long, fixed: Boolean = false): List<Word> {
+    val parts = phrase.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val total = parts.sumOf { it.length + 1 }
+    var used = 0
+    return parts.map { part ->
+        val start = fromMs + (toMs - fromMs) * used / total
+        used += part.length + 1
+        Word(part, start, fromMs + (toMs - fromMs) * used / total, fixed)
+    }
+}
+
 /** Turns the project's speech into timed words, entirely on the phone. */
 class Transcriber(private val context: Context) {
     private fun fileFor(model: SpeechModel) = File(File(context.filesDir, "models").apply { mkdirs() }, model.file)
@@ -69,6 +81,7 @@ class Transcriber(private val context: Context) {
         project: Project,
         model: SpeechModel,
         language: SpeechLanguage,
+        translate: Boolean = false,
         onStage: (String, Int) -> Unit,
     ): List<Word> = withContext(Dispatchers.IO) {
         val file = fileFor(model)
@@ -90,10 +103,10 @@ class Transcriber(private val context: Context) {
                 // The model gets nothing from less than a second of sound.
                 if (audio.size < RATE * 3 / 2) audio = audio.copyOf(RATE * 3 / 2)
                 val raw = coroutineScope {
-                    val job = async(Dispatchers.Default) { Whisper.transcribe(handle, audio, language.code, threads) }
+                    val job = async(Dispatchers.Default) { Whisper.transcribe(handle, audio, language.code, translate, threads) }
                     try {
                         while (!job.isCompleted) {
-                            onStage("Listening", (i * 100 + Whisper.progress()) / pieces.size)
+                            onStage(if (translate) "Translating" else "Listening", (i * 100 + Whisper.progress()) / pieces.size)
                             delay(300)
                         }
                     } finally {
@@ -113,12 +126,9 @@ class Transcriber(private val context: Context) {
                         return@forEach
                     }
                     val end = parts[1].toLong().coerceIn(start + 80, maxOf(start + 80, heardMs))
-                    words += Word(
-                        text,
-                        piece.at + (start / piece.speed).toLong(),
-                        piece.at + (end / piece.speed).toLong(),
-                        piece.voice,
-                    )
+                    val from = piece.at + (start / piece.speed).toLong()
+                    val to = piece.at + (end / piece.speed).toLong()
+                    words += if (translate) spread(text, from, to, piece.voice) else listOf(Word(text, from, to, piece.voice))
                 }
             }
             words

@@ -430,6 +430,12 @@ fun EditorScreen(vm: EditorViewModel) {
                         preview.video.pause()
                         autoEditing = true
                     }
+                    AiRow("Arabic to English", "English captions from Arabic speech. 190 MB download once") {
+                        panel = Panel.NONE
+                        preview.video.pause()
+                        // The larger model, as the small one is much weaker at Arabic.
+                        vm.generateCaptions(SpeechLanguage.ARABIC, SpeechModel.BETTER, translate = true)
+                    }
                     AiRow("Clean up speech", "Cuts ums and repeated words") {
                         panel = Panel.NONE
                         preview.video.pause()

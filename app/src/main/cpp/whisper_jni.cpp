@@ -30,27 +30,30 @@ Java_com_baker_clipforge_Whisper_progress(JNIEnv *, jobject) { return progress; 
 JNIEXPORT void JNICALL
 Java_com_baker_clipforge_Whisper_cancel(JNIEnv *, jobject) { stop = true; }
 
-// One line per word: start and end in milliseconds, then the word. Returned as raw UTF-8 bytes
+// One line per word (per phrase when translating): start and end in milliseconds, then the word. Returned as raw UTF-8 bytes
 // because JNI strings cannot safely carry every character. Null if recognition failed.
 JNIEXPORT jbyteArray JNICALL
 Java_com_baker_clipforge_Whisper_transcribe(
-        JNIEnv *env, jobject, jlong handle, jfloatArray audio, jstring language, jint threads) {
+        JNIEnv *env, jobject, jlong handle, jfloatArray audio, jstring language, jboolean translate, jint threads) {
     whisper_context *context = reinterpret_cast<whisper_context *>(handle);
     const char *code = env->GetStringUTFChars(language, nullptr);
 
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     params.n_threads = threads;
     params.language = code;
-    params.translate = false;
+    params.translate = translate;
     params.no_context = true;
     params.print_progress = false;
     params.print_realtime = false;
     params.print_timestamps = false;
     params.suppress_nst = true;
-    // A segment length of one, split between words, gives a timestamp for every word.
-    params.token_timestamps = true;
-    params.max_len = 1;
-    params.split_on_word = true;
+    // A segment length of one, split between words, gives a timestamp for every word. Translated
+    // words have no reliable times of their own, so a translation comes back a phrase at a time.
+    if (!translate) {
+        params.token_timestamps = true;
+        params.max_len = 1;
+        params.split_on_word = true;
+    }
     params.progress_callback = [](whisper_context *, whisper_state *, int percent, void *) {
         progress = percent;
     };
